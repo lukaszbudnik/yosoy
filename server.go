@@ -100,6 +100,13 @@ func handler(w http.ResponseWriter, req *http.Request) {
 }
 
 func ping(w http.ResponseWriter, req *http.Request) {
+	// Check if ping endpoint is enabled
+	pingEnabled := os.Getenv("YOSOY_PING_ENABLED")
+	if strings.ToLower(pingEnabled) == "false" || pingEnabled == "0" {
+		writeJSON(w, http.StatusForbidden, &errorResponse{"ping endpoint is disabled"})
+		return
+	}
+
 	// get h, p, n, t parameters from query string
 	hostname := req.URL.Query().Get("h")
 	port := req.URL.Query().Get("p")
@@ -107,27 +114,62 @@ func ping(w http.ResponseWriter, req *http.Request) {
 	timeoutString := req.URL.Query().Get("t")
 	var timeout int64 = PING_DEFAULT_TIMEOUT
 
+	// Check allow-list if configured
+	pingAllow := os.Getenv("YOSOY_PING_ALLOW")
+	if pingAllow != "" {
+		allowed := false
+		allowedTargets := strings.Split(pingAllow, ",")
+		for _, target := range allowedTargets {
+			target = strings.TrimSpace(target)
+			// Check if target is a CIDR
+			if strings.Contains(target, "/") {
+				_, cidr, err := net.ParseCIDR(target)
+				if err != nil {
+					log.Printf("Invalid CIDR in YOSOY_PING_ALLOW: %v", target)
+					continue
+				}
+				// Resolve hostname to IP
+				ips, err := net.LookupIP(hostname)
+				if err == nil {
+					for _, ip := range ips {
+						if cidr.Contains(ip) {
+							allowed = true
+							break
+						}
+					}
+				}
+			} else {
+				// Exact hostname match (or wildcard)
+				if target == hostname || target == "*" {
+					allowed = true
+					break
+				}
+			}
+			if allowed {
+				break
+			}
+		}
+		if !allowed {
+			writeJSON(w, http.StatusForbidden, &errorResponse{"target not in allow-list"})
+			return
+		}
+	}
+
 	// return HTTP BadRequest when hostname is empty
 	if hostname == "" {
-		w.WriteHeader(http.StatusBadRequest)
-		w.Header().Add("Content-Type", "application/json; charset=utf-8")
-		json.NewEncoder(w).Encode(&errorResponse{"hostname is empty"})
+		writeJSON(w, http.StatusBadRequest, &errorResponse{"hostname is empty"})
 		return
 	}
 	// return HTTP BadRequest when port is empty
 	if port == "" {
-		w.WriteHeader(http.StatusBadRequest)
-		w.Header().Add("Content-Type", "application/json; charset=utf-8")
-		json.NewEncoder(w).Encode(&errorResponse{"port is empty"})
+		writeJSON(w, http.StatusBadRequest, &errorResponse{"port is empty"})
 		return
 	}
 	// check if timeoutString is a valid int64, return HTTP BadRequest when invalid, otherwise set timeout value
 	if timeoutString != "" {
 		timeoutInt, err := strconv.ParseInt(timeoutString, 10, 64)
 		if err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			w.Header().Add("Content-Type", "application/json; charset=utf-8")
-			json.NewEncoder(w).Encode(&errorResponse{"timeout is invalid"})
+			writeJSON(w, http.StatusBadRequest, &errorResponse{"timeout is invalid"})
 			return
 		}
 		timeout = timeoutInt
@@ -141,15 +183,11 @@ func ping(w http.ResponseWriter, req *http.Request) {
 	// ping the hostname and port
 	err := pingHost(hostname, port, network, timeout)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Header().Add("Content-Type", "application/json; charset=utf-8")
-		json.NewEncoder(w).Encode(&errorResponse{err.Error()})
+		writeJSON(w, http.StatusInternalServerError, &errorResponse{err.Error()})
 		return
 	}
 	// return HTTP OK
-	w.WriteHeader(http.StatusOK)
-	w.Header().Add("Content-Type", "application/json; charset=utf-8")
-	json.NewEncoder(w).Encode(&successResponse{"ping succeeded"})
+	writeJSON(w, http.StatusOK, &successResponse{"ping succeeded"})
 }
 
 func pingHost(hostname, port, network string, timeout int64) error {
@@ -172,6 +210,12 @@ func remoteAddrWithoutPort(req *http.Request) string {
 		remoteAddr = remoteAddr[0:index]
 	}
 	return remoteAddr
+}
+
+func writeJSON(w http.ResponseWriter, status int, v interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
 }
 
 func main() {
