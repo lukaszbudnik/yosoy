@@ -14,16 +14,31 @@ spec:
       labels:
         app.kubernetes.io/name: camarero
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: yosoy
         image: lukasz/yosoy:edge
         env:
+          - name: YOSOY_PORT
+            value: "8080"
           - name: YOSOY_SHOW_ENVS
             value: "true"
           - name: YOSOY_SHOW_FILES
             value: "/etc/podinfo/labels,/etc/podinfo/annotations"
         ports:
-        - containerPort: 80
+        - containerPort: 8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          readOnlyRootFilesystem: true
         volumeMounts:
         - name: podinfo
           mountPath: /etc/podinfo
@@ -50,4 +65,5 @@ spec:
     app.kubernetes.io/name: camarero
   ports:
     - protocol: TCP
-      port: 80
+      port: 8080
+      targetPort: 8080

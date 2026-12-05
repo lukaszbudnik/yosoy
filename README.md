@@ -113,10 +113,11 @@ Check [Sample ping/reachability analyzer responses](#sample-pingreachability-ana
 
 | Environment variable | Default | Description |
 |----------------------|---------|-------------|
+| `YOSOY_PORT` | `80` | Port to listen on. Use `8080` for restricted Kubernetes environments (`runAsNonRoot`). |
+| `YOSOY_SHUTDOWN_DELAY` | `0` | Seconds to wait after receiving SIGTERM before starting graceful shutdown. Useful for testing endpoint propagation delays. |
 | `YOSOY_SHOW_ENVS` | *(unset)* | When `true`, `yes`, `on` or `1`, include all environment variables in the response. |
 | `YOSOY_SHOW_FILES` | *(unset)* | Comma-separated list of files whose contents are included in the response (e.g. Downward API volumes, ConfigMaps). Unreadable files are logged and skipped. |
 
-yosoy listens on port `80`. A configurable port and non-root image are planned (see [ROADMAP.md](ROADMAP.md)).
 
 ## HTTP protocol support
 
@@ -283,7 +284,7 @@ Build a local Docker image and run it on port 8080:
 
 ```bash
 docker build -t yosoy-local:latest .
-docker run --rm --name yosoy-local -p 8080:80 yosoy-local:latest
+docker run --rm --name yosoy-local -e YOSOY_PORT=8080 -p 8080:8080 yosoy-local:latest
 ```
 
 ## Contributing and roadmap

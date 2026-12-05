@@ -13,6 +13,9 @@ RUN cd /go/yosoy && go build
 FROM alpine:3.24
 COPY --from=builder /go/yosoy/yosoy /bin
 
+# Run as non-root user
+USER 65532:65532
+
 # register entrypoint
 ENTRYPOINT ["yosoy"]
 
