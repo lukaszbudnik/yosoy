@@ -200,16 +200,16 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ (YYYY-MM-DD) done · ⏸️ p
 
 **Proposal:** `/_/yosoy/ws` echo endpoint; gRPC health + reflection + echo service on an optional port. Keep behind config to preserve the tiny footprint.
 
-### 2.7 Make the ping endpoint opt-out / restrictable ⬜
+### 2.7 Make the ping endpoint opt-out / restrictable ✅ (2026-12-05)
 
 **Problem:** Anyone who can reach yosoy can use `/_/yosoy/ping` as a port scanner against cluster-internal addresses (SSRF-style). Fine on a laptop, risky if yosoy is left running behind a public ingress.
 
 **Proposal:** `YOSOY_PING_ENABLED` (default `true` to keep compatibility; consider flipping in v4) and optional `YOSOY_PING_ALLOW` CIDR / host allow-list.
 
 **Acceptance criteria:**
-- [ ] Ping disabled when `YOSOY_PING_ENABLED=false`.
-- [ ] Allow-list enforced when set.
-- [ ] Security docs updated.
+- [x] Ping disabled when `YOSOY_PING_ENABLED=false`.
+- [x] Allow-list enforced when set (hostname and CIDR support).
+- [x] Security docs updated.
 
 ---
 
