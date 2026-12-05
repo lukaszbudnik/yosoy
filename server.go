@@ -12,6 +12,8 @@ import (
 
 	"github.com/gorilla/handlers"
 	"github.com/gorilla/mux"
+	"golang.org/x/net/http2"
+	"golang.org/x/net/http2/h2c"
 )
 
 const PING_DEFAULT_TIMEOUT = 10
@@ -188,5 +190,10 @@ func main() {
 	proxyRouter := handlers.ProxyHeaders(loggingRouter)
 	recoveryRouter := handlers.RecoveryHandler()(proxyRouter)
 
-	http.ListenAndServe(":80", recoveryRouter)
+	// Wrap with h2c to support HTTP/2 cleartext
+	h2s := &http2.Server{}
+	h2cHandler := h2c.NewHandler(recoveryRouter, h2s)
+
+	log.Printf("Starting server on port 80 with HTTP/1.1 and h2c support\n")
+	http.ListenAndServe(":80", h2cHandler)
 }
