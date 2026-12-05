@@ -80,12 +80,14 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 
 ### 1.4 Multi-arch images & supply chain ✅
 
-**Problem:** `docker-publish.yml` builds only `linux/amd64`; arm64 (Apple Silicon kind/minikube, Graviton, Ampere) users get emulation or nothing. Images are unsigned, no SBOM.
+**Problem:** `docker-publish.yml` builds only `linux/amd64`; arm64 (Apple Silicon kind/minikube, Graviton, Ampere) users get emulation or nothing. Images are unsigned, no SBOM. No GitHub releases or changelog generation.
 
 **Proposal:**
 - `docker/setup-qemu-action` + `docker/setup-buildx-action`, `platforms: linux/amd64,linux/arm64`.
 - Enable provenance + SBOM in `build-push-action`; sign with cosign (keyless, GitHub OIDC).
 - Remove `GOPROXY=direct` from the Dockerfile (bypasses the checksum-verified module proxy).
+- Publish to GitHub Container Registry (`ghcr.io/<owner>/yosoy`) in addition to or instead of Docker Hub.
+- Automated GitHub releases with changelog generation on new tags.
 
 **Acceptance criteria:**
 - [x] `docker manifest inspect lukasz/yosoy:edge` lists amd64 + arm64 (after next publish).
@@ -108,6 +110,28 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 **Problem:** Go ≥ 1.22 `http.ServeMux` supports method + wildcard patterns; `gorilla/mux` and `gorilla/handlers` are the only runtime deps.
 
 **Proposal:** Migrate to stdlib, keep logging / proxy-header / recovery middleware as small local functions. Only worth doing together with Phase 2 work.
+
+### 1.7 IPv6 and dual-stack support ⬜
+
+**Problem:** Dual-stack clusters are common. No test coverage for IPv6 reachability or dual-stack binding.
+
+**Proposal:** Ensure server listens on both IPv4 and IPv6 (`:8080` binds both by default in Go). Report all local interface IPs (IPv4 + IPv6) in response. Test ping endpoint against IPv6 targets.
+
+**Acceptance criteria:**
+- [ ] Server binds to `::` (dual-stack) when `YOSOY_PORT` set.
+- [ ] Response includes all local IPs (v4 + v6).
+- [ ] Ping endpoint handles IPv6 addresses.
+
+### 1.8 Performance baseline and load testing ⬜
+
+**Problem:** A troubleshooting tool that breaks under test load is useless. No performance baseline or load tests.
+
+**Proposal:** Add load test script (`vegeta` or `hey`) to CI. Document baseline throughput/latency on standard hardware. Test race detector under load.
+
+**Acceptance criteria:**
+- [ ] CI runs load test (1000 req/s for 30s).
+- [ ] Baseline documented in README (e.g., "handles 10k req/s on 1 vCPU").
+- [ ] No crashes or data races under load.
 
 ---
 
@@ -152,19 +176,40 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 
 **Problem:** Users must wire the Downward API into files and set `YOSOY_SHOW_FILES` to see basic identity. Knowing *which node / zone* answered is the #1 question when testing topology-aware routing and `externalTrafficPolicy`.
 
-**Proposal:** Documented env vars (`POD_NAME`, `POD_NAMESPACE`, `POD_IP`, `NODE_NAME`, zone label) surfaced in a dedicated `pod` JSON object when present, plus all local interface IPs (dual-stack debugging). Update `test/deployment.yaml`.
+**Proposal:** Documented env vars (`POD_NAME`, `POD_NAMESPACE`, `POD_IP`, `NODE_NAME`, zone label) surfaced in a dedicated `pod` JSON object when present. Update `test/deployment.yaml`. Automatically include all local interface IPs (IPv4 + IPv6) for dual-stack debugging.
 
-### 2.5 WebSocket & gRPC echo ⬜
+**Acceptance criteria:**
+- [ ] Response includes `pod` object when Downward API env vars present.
+- [ ] All local IPs listed (v4 + v6).
+- [ ] `test/deployment.yaml` updated with example env vars.
+
+### 2.5 Structured logging and trace propagation ⬜
+
+**Problem:** Mesh debugging needs trace correlation and structured logs. Currently logs are unstructured text, no trace headers propagated.
+
+**Proposal:** Use `log/slog` for structured JSON logging. Echo and continue `traceparent`, `x-request-id`, `x-b3-traceid` to visualize mesh hops. Include request ID in all log lines.
+
+**Acceptance criteria:**
+- [ ] All logs in JSON format with request ID.
+- [ ] Trace headers echoed in response and propagated.
+- [ ] Example shown in README for Jaeger/Zipkin.
+
+### 2.6 WebSocket & gRPC echo ⬜
 
 **Problem:** Ingress/mesh WebSocket upgrades and gRPC (HTTP/2) routing are frequent failure points; yosoy cannot test them.
 
 **Proposal:** `/_/yosoy/ws` echo endpoint; gRPC health + reflection + echo service on an optional port. Keep behind config to preserve the tiny footprint.
 
-### 2.6 Make the ping endpoint opt-out / restrictable ⬜
+### 2.7 Make the ping endpoint opt-out / restrictable ⬜
 
 **Problem:** Anyone who can reach yosoy can use `/_/yosoy/ping` as a port scanner against cluster-internal addresses (SSRF-style). Fine on a laptop, risky if yosoy is left running behind a public ingress.
 
 **Proposal:** `YOSOY_PING_ENABLED` (default `true` to keep compatibility; consider flipping in v4) and optional `YOSOY_PING_ALLOW` CIDR / host allow-list.
+
+**Acceptance criteria:**
+- [ ] Ping disabled when `YOSOY_PING_ENABLED=false`.
+- [ ] Allow-list enforced when set.
+- [ ] Security docs updated.
 
 ---
 
@@ -179,9 +224,11 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 | B5 | Response format negotiation | `Accept: text/plain` returns a `whoami`-style human readable output for terminal use. |
 | B6 | Header redaction | Mask `Authorization` / `Cookie` values by default in response and logs (currently echoed verbatim). |
 | B7 | UDP echo listener | Pair with ping `n=udp`, which today cannot really detect UDP reachability. |
-| B8 | Structured JSON logging | `log/slog`, include request ID / trace headers. |
-| B9 | OpenTelemetry trace propagation | Echo and continue `traceparent` to visualise mesh hops. |
+| B8 | ~~Structured JSON logging~~ | Moved to 2.5. |
+| B9 | ~~OpenTelemetry trace propagation~~ | Moved to 2.5. |
 | B10 | `golangci-lint` in CI | Deferred from 1.5: `errcheck` would currently fail (ignored `Encode`, `Close` and `ListenAndServe` errors); enable after 1.2/1.3. |
+| B11 | Documentation site | Examples, recipes, comparison table; a README alone is not enough for a troubleshooting tool. GitHub Pages or docs/ folder. |
+| B12 | Community feedback loop | Issue triage process, roadmap voting, discussion board for feature requests. |
 
 ---
 
