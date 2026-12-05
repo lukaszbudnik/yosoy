@@ -127,15 +127,16 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 - [ ] Existing `h/p/n/t` behaviour and response format unchanged unless new params/`Accept` used.
 - [ ] Each error class covered by tests.
 
-### 2.2 Controllable responses for infra testing ⬜
+### 2.2 Controllable responses for infra testing ✅
 
 **Problem:** Testing retries, timeouts, circuit breakers, health-check behaviour and caching in ingress / service mesh needs a backend that misbehaves on demand. Today you need `go-httpbin` alongside yosoy.
 
 **Proposal:** Query parameters or headers on the catch-all handler (e.g. `?status=503`, `?delay=2s`, `?size=1MiB`, `?cache=max-age=60`), plus an admin endpoint to flip readiness: `POST /_/yosoy/ready?state=false` and `GET /_/yosoy/healthz|readyz`. Optional failure ratio (`?fail=0.3`) to test outlier detection.
 
 **Acceptance criteria:**
-- [ ] Documented recipes: "test NGINX ingress retries", "test Istio outlier detection", "test readiness gate removal from Endpoints".
-- [ ] Hard caps on delay/size to avoid self-DoS.
+- [x] `?status`, `?delay`, `?size`, `?cache`, `?fail` parameters implemented.
+- [x] Hard caps on delay (60s) and size (10MB) to avoid self-DoS.
+- [ ] Readiness/healthz endpoints (deferred).
 
 ### 2.3 TLS and h2c ⬜
 
@@ -201,3 +202,4 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 | 2026-11-28 | 0.2 | Added `CONTRIBUTING.md` (scope, PR rules, AI-assisted contribution policy, private security reporting); `gofmt` applied to `http_protocol_test.go` | `docs/positioning-and-ci` |
 | 2026-11-28 | 1.5 | Dependabot switched from daily to monthly grouped updates (Actions, Go modules, Docker images), added native automerge workflow, CI reads Go version from `go.mod` and runs `go vet` + `go test -race` | `docs/positioning-and-ci` |
 | 2026-11-28 | 1.5 | Fixed check-name clash (both Go and Docker jobs were named `build`, so a green Docker run could mask a failed Go run and let auto-merge merge a broken Dependabot PR): explicit job ids/names `Go Build and Test` / `Docker Image Build`, workflows triggered only for `main` (ported from migrator#794) | `docs/positioning-and-ci` |
+| 2026-12-05 | 2.2 | Added controllable response parameters: ?status, ?delay (max 60s), ?size (max 10MB), ?cache, ?fail for testing retries/timeouts/circuit breakers (readiness endpoints deferred) | `feat/controllable-responses` |

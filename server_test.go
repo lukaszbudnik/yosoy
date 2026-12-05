@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -306,3 +307,75 @@ func TestHandlerPingWithHostnameAndPortAndNetworkAndTimeoutInvalid(t *testing.T)
 	// test response
 	assert.Equal(t, "timeout is invalid", response.Error)
 }
+
+// TestControllableResponseStatus tests ?status parameter
+func TestControllableResponseStatus(t *testing.T) {
+	req, _ := http.NewRequest("GET", "http://example.org/test?status=503", nil)
+	rr := httptest.NewRecorder()
+	handler := http.HandlerFunc(handler)
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+}
+
+// TestControllableResponseDelay tests ?delay parameter
+func TestControllableResponseDelay(t *testing.T) {
+	start := time.Now()
+	req, _ := http.NewRequest("GET", "http://example.org/test?delay=100ms", nil)
+	rr := httptest.NewRecorder()
+	handler := http.HandlerFunc(handler)
+	handler.ServeHTTP(rr, req)
+
+	elapsed := time.Since(start)
+	assert.True(t, elapsed >= 100*time.Millisecond)
+	assert.Equal(t, http.StatusOK, rr.Code)
+}
+
+// TestControllableResponseCache tests ?cache parameter
+func TestControllableResponseCache(t *testing.T) {
+	req, _ := http.NewRequest("GET", "http://example.org/test?cache=max-age=3600", nil)
+	rr := httptest.NewRecorder()
+	handler := http.HandlerFunc(handler)
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, "max-age=3600", rr.Header().Get("Cache-Control"))
+}
+
+// TestControllableResponseFail tests ?fail parameter
+func TestControllableResponseFail(t *testing.T) {
+	// Test with fail=1.0 (always fail)
+	req, _ := http.NewRequest("GET", "http://example.org/test?fail=1.0", nil)
+	rr := httptest.NewRecorder()
+	handler := http.HandlerFunc(handler)
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusInternalServerError, rr.Code)
+
+	var response errorResponse
+	json.Unmarshal(rr.Body.Bytes(), &response)
+	assert.Equal(t, "simulated failure", response.Error)
+}
+
+// TestParseSizeFunction tests the parseSize helper
+func TestParseSizeFunction(t *testing.T) {
+	tests := []struct {
+		input string
+		want  int64
+	}{
+		{"100", 100},
+		{"1K", 1024},
+		{"1KB", 1024},
+		{"1KiB", 1024},
+		{"1M", 1024 * 1024},
+		{"1MB", 1024 * 1024},
+		{"1MiB", 1024 * 1024},
+		{"2048", 2048},
+	}
+
+	for _, tt := range tests {
+		got, err := parseSize(tt.input)
+		assert.NoError(t, err)
+		assert.Equal(t, tt.want, got)
+	}
+}
+
