@@ -53,6 +53,9 @@ func TestHandler(t *testing.T) {
 
 	// test cors
 	assert.Contains(t, result.Header["Access-Control-Allow-Origin"], "*")
+
+	// test content-type
+	assert.Equal(t, "application/json; charset=utf-8", result.Header.Get("Content-Type"))
 }
 
 // write test for request /_/yosoy/ping without any query parameters, the request should return bad request 400 error and return JSON error about missing hostname parameter
@@ -81,6 +84,9 @@ func TestHandlerPingNoParameters(t *testing.T) {
 
 	// test response
 	assert.Equal(t, "hostname is empty", response.Error)
+
+	// test content-type
+	assert.Equal(t, "application/json; charset=utf-8", result.Header.Get("Content-Type"))
 }
 
 // write test for request /_/yosoy/ping with h parameter, the request should return bad request 400 error and return JSON error about port is empty
@@ -173,6 +179,9 @@ func TestHandlerPingWithHostnameAndPortSuccess(t *testing.T) {
 
 	// test response
 	assert.Equal(t, "ping succeeded", response.Message)
+
+	// test content-type
+	assert.Equal(t, "application/json; charset=utf-8", result.Header.Get("Content-Type"))
 }
 
 // write test for request /_/yosoy/ping?h=127.0.0.1&p=8123&n=qwq, the request should return 500 internal server error and return JSON with error "dial qwq: unknown network qwq"

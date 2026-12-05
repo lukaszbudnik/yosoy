@@ -51,14 +51,14 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ (YYYY-MM-DD) done · ⏸️ p
 - [ ] Test issuing N parallel requests passes under `go test -race`; final counter == N.
 - [ ] CI runs tests with `-race`.
 
-### 1.2 Fix missing `Content-Type` on ping responses ⬜
+### 1.2 Fix missing `Content-Type` on ping responses ✅ (2026-12-05)
 
 **Problem:** In `ping()` `w.WriteHeader()` is called *before* `w.Header().Add("Content-Type", ...)`, so the header is silently dropped (the README sample even shows `text/plain`).
 
 **Proposal:** Set headers before `WriteHeader`; extract a small `writeJSON(w, status, v)` helper used by all handlers.
 
 **Acceptance criteria:**
-- [ ] All JSON responses carry `Content-Type: application/json; charset=utf-8` (asserted in tests).
+- [x] All JSON responses carry `Content-Type: application/json; charset=utf-8` (asserted in tests).
 
 ### 1.3 Configurable port, non-root image, graceful shutdown ⬜
 
