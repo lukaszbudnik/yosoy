@@ -100,12 +100,60 @@ func handler(w http.ResponseWriter, req *http.Request) {
 }
 
 func ping(w http.ResponseWriter, req *http.Request) {
+	// Check if ping endpoint is enabled
+	pingEnabled := os.Getenv("YOSOY_PING_ENABLED")
+	if strings.ToLower(pingEnabled) == "false" || pingEnabled == "0" {
+		writeJSON(w, http.StatusForbidden, &errorResponse{"ping endpoint is disabled"})
+		return
+	}
+
 	// get h, p, n, t parameters from query string
 	hostname := req.URL.Query().Get("h")
 	port := req.URL.Query().Get("p")
 	network := req.URL.Query().Get("n")
 	timeoutString := req.URL.Query().Get("t")
 	var timeout int64 = PING_DEFAULT_TIMEOUT
+
+	// Check allow-list if configured
+	pingAllow := os.Getenv("YOSOY_PING_ALLOW")
+	if pingAllow != "" {
+		allowed := false
+		allowedTargets := strings.Split(pingAllow, ",")
+		for _, target := range allowedTargets {
+			target = strings.TrimSpace(target)
+			// Check if target is a CIDR
+			if strings.Contains(target, "/") {
+				_, cidr, err := net.ParseCIDR(target)
+				if err != nil {
+					log.Printf("Invalid CIDR in YOSOY_PING_ALLOW: %v", target)
+					continue
+				}
+				// Resolve hostname to IP
+				ips, err := net.LookupIP(hostname)
+				if err == nil {
+					for _, ip := range ips {
+						if cidr.Contains(ip) {
+							allowed = true
+							break
+						}
+					}
+				}
+			} else {
+				// Exact hostname match (or wildcard)
+				if target == hostname || target == "*" {
+					allowed = true
+					break
+				}
+			}
+			if allowed {
+				break
+			}
+		}
+		if !allowed {
+			writeJSON(w, http.StatusForbidden, &errorResponse{"target not in allow-list"})
+			return
+		}
+	}
 
 	// return HTTP BadRequest when hostname is empty
 	if hostname == "" {
