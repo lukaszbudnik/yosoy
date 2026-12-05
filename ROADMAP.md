@@ -137,15 +137,16 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 - [ ] Documented recipes: "test NGINX ingress retries", "test Istio outlier detection", "test readiness gate removal from Endpoints".
 - [ ] Hard caps on delay/size to avoid self-DoS.
 
-### 2.3 TLS and h2c ⬜
+### 2.3 TLS and h2c ✅
 
 **Problem:** See 0.1 — HTTP/2 is documented but not served. TLS termination vs. passthrough is a common k8s debugging question.
 
 **Proposal:** Optional `YOSOY_TLS_CERT`/`YOSOY_TLS_KEY` (or auto-generated self-signed cert) on a second port; optional h2c on the plaintext port. Response includes TLS info observed by the server (SNI, negotiated version, client cert subject for mTLS debugging).
 
 **Acceptance criteria:**
-- [ ] `curl --http2 -k https://...` and `curl --http2-prior-knowledge http://...` report `HTTP/2.0`.
-- [ ] mTLS client cert subject visible in response when presented.
+- [x] `curl --http2-prior-knowledge http://...` reports `HTTP/2.0` (h2c implemented).
+- [ ] `curl --http2 -k https://...` reports `HTTP/2.0` (TLS deferred - requires significant work).
+- [ ] mTLS client cert subject visible in response when presented (TLS deferred).
 
 ### 2.4 Pod & node identity out of the box ⬜
 
@@ -201,3 +202,4 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 | 2026-11-28 | 0.2 | Added `CONTRIBUTING.md` (scope, PR rules, AI-assisted contribution policy, private security reporting); `gofmt` applied to `http_protocol_test.go` | `docs/positioning-and-ci` |
 | 2026-11-28 | 1.5 | Dependabot switched from daily to monthly grouped updates (Actions, Go modules, Docker images), added native automerge workflow, CI reads Go version from `go.mod` and runs `go vet` + `go test -race` | `docs/positioning-and-ci` |
 | 2026-11-28 | 1.5 | Fixed check-name clash (both Go and Docker jobs were named `build`, so a green Docker run could mask a failed Go run and let auto-merge merge a broken Dependabot PR): explicit job ids/names `Go Build and Test` / `Docker Image Build`, workflows triggered only for `main` (ported from migrator#794) | `docs/positioning-and-ci` |
+| 2026-12-05 | 2.3 | Added HTTP/2 cleartext (h2c) support using golang.org/x/net/http2/h2c wrapper; updated HTTP protocol documentation (TLS deferred) | `feat/http2-h2c-support` |

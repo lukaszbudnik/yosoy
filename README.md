@@ -120,9 +120,9 @@ yosoy listens on port `80`. A configurable port and non-root image are planned (
 
 ## HTTP protocol support
 
-yosoy serves **plaintext HTTP/1.1** (and HTTP/1.0) on port `80`. It does not terminate TLS or serve HTTP/2 itself.
+yosoy serves **HTTP/1.1, HTTP/1.0, and HTTP/2 cleartext (h2c)** on the configured port (default `80`).
 
-When TLS is terminated by an ingress controller, load balancer or service mesh, the `proto` field shows the protocol *that proxy* used to talk to yosoy, typically `HTTP/1.1`. That is often exactly what you want to verify. Native TLS and h2c support are planned in [ROADMAP.md](ROADMAP.md).
+When TLS is terminated by an ingress controller, load balancer or service mesh, the `proto` field shows the protocol *that proxy* used to talk to yosoy (HTTP/1.1 or HTTP/2.0). Native TLS support is planned in [ROADMAP.md](ROADMAP.md).
 
 ## Security considerations
 
