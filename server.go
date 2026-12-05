@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"log"
+	"math/rand"
 	"net"
 	"net/http"
 	"os"
@@ -56,6 +57,48 @@ func preflight(w http.ResponseWriter, req *http.Request) {
 func handler(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 
+	// Handle controllable response parameters
+	
+	// ?fail=0.3 - random failure with probability
+	failParam := req.URL.Query().Get("fail")
+	if failParam != "" {
+		failProb, err := strconv.ParseFloat(failParam, 64)
+		if err == nil && failProb > 0 {
+			if rand.Float64() < failProb {
+				writeJSON(w, http.StatusInternalServerError, &errorResponse{"simulated failure"})
+				return
+			}
+		}
+	}
+
+	// ?delay=2s - artificial delay (max 60s to prevent self-DoS)
+	delayParam := req.URL.Query().Get("delay")
+	if delayParam != "" {
+		delay, err := time.ParseDuration(delayParam)
+		if err == nil && delay > 0 {
+			if delay > 60*time.Second {
+				delay = 60 * time.Second
+			}
+			time.Sleep(delay)
+		}
+	}
+
+	// ?cache=max-age=60 - set Cache-Control header
+	cacheParam := req.URL.Query().Get("cache")
+	if cacheParam != "" {
+		w.Header().Set("Cache-Control", cacheParam)
+	}
+
+	// ?status=503 - custom status code (200-599)
+	statusParam := req.URL.Query().Get("status")
+	statusCode := http.StatusOK
+	if statusParam != "" {
+		code, err := strconv.Atoi(statusParam)
+		if err == nil && code >= 200 && code < 600 {
+			statusCode = code
+		}
+	}
+
 	showEnvs := os.Getenv("YOSOY_SHOW_ENVS")
 	showFiles := os.Getenv("YOSOY_SHOW_FILES")
 
@@ -94,9 +137,51 @@ func handler(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 
+	// ?size=1MiB - return response body of specified size (max 10MB to prevent self-DoS)
+	sizeParam := req.URL.Query().Get("size")
+	if sizeParam != "" {
+		size, err := parseSize(sizeParam)
+		if err == nil && size > 0 {
+			if size > 10*1024*1024 {
+				size = 10 * 1024 * 1024
+			}
+			// Generate payload
+			payload := make([]byte, size)
+			for i := range payload {
+				payload[i] = 'x'
+			}
+			response.Files = map[string]string{"generated_payload": string(payload)}
+		}
+	}
+
 	w.Header().Add("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(statusCode)
 	json.NewEncoder(w).Encode(response)
+}
+
+func parseSize(s string) (int64, error) {
+	s = strings.ToUpper(s)
+	multiplier := int64(1)
+	
+	if strings.HasSuffix(s, "KIB") || strings.HasSuffix(s, "KB") {
+		multiplier = 1024
+		s = strings.TrimSuffix(strings.TrimSuffix(s, "KIB"), "KB")
+	} else if strings.HasSuffix(s, "MIB") || strings.HasSuffix(s, "MB") {
+		multiplier = 1024 * 1024
+		s = strings.TrimSuffix(strings.TrimSuffix(s, "MIB"), "MB")
+	} else if strings.HasSuffix(s, "K") {
+		multiplier = 1024
+		s = strings.TrimSuffix(s, "K")
+	} else if strings.HasSuffix(s, "M") {
+		multiplier = 1024 * 1024
+		s = strings.TrimSuffix(s, "M")
+	}
+	
+	val, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return 0, err
+	}
+	return val * multiplier, nil
 }
 
 func ping(w http.ResponseWriter, req *http.Request) {
@@ -172,6 +257,12 @@ func remoteAddrWithoutPort(req *http.Request) string {
 		remoteAddr = remoteAddr[0:index]
 	}
 	return remoteAddr
+}
+
+func writeJSON(w http.ResponseWriter, status int, v interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
 }
 
 func main() {

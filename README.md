@@ -89,6 +89,14 @@ Every request (any path except `/_/yosoy/*`, any method) gets a JSON response wi
   - Env variables if `YOSOY_SHOW_ENVS` is set to `true`, `yes`, `on`, or `1`
   - File contents if `YOSOY_SHOW_FILES` is set to a comma-separated list of (valid) files
 
+**Controllable response parameters** (for testing retries, timeouts, circuit breakers):
+
+- `?status=503` — return specified HTTP status code (200-599)
+- `?delay=2s` — add artificial delay before responding (max 60s)
+- `?size=1MiB` — generate response body of specified size (max 10MB; supports K/KB/KiB, M/MB/MiB)
+- `?cache=max-age=60` — set Cache-Control header
+- `?fail=0.3` — randomly fail with specified probability (0.0-1.0)
+
 `OPTIONS` requests get a permissive CORS preflight response, and every response sets `Access-Control-Allow-Origin: *`.
 
 Check [Sample JSON response](#sample-json-response) for an example.
