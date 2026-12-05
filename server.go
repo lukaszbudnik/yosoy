@@ -94,9 +94,7 @@ func handler(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 
-	w.Header().Add("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(response)
+	writeJSON(w, http.StatusOK, response)
 }
 
 func ping(w http.ResponseWriter, req *http.Request) {
@@ -109,25 +107,19 @@ func ping(w http.ResponseWriter, req *http.Request) {
 
 	// return HTTP BadRequest when hostname is empty
 	if hostname == "" {
-		w.WriteHeader(http.StatusBadRequest)
-		w.Header().Add("Content-Type", "application/json; charset=utf-8")
-		json.NewEncoder(w).Encode(&errorResponse{"hostname is empty"})
+		writeJSON(w, http.StatusBadRequest, &errorResponse{"hostname is empty"})
 		return
 	}
 	// return HTTP BadRequest when port is empty
 	if port == "" {
-		w.WriteHeader(http.StatusBadRequest)
-		w.Header().Add("Content-Type", "application/json; charset=utf-8")
-		json.NewEncoder(w).Encode(&errorResponse{"port is empty"})
+		writeJSON(w, http.StatusBadRequest, &errorResponse{"port is empty"})
 		return
 	}
 	// check if timeoutString is a valid int64, return HTTP BadRequest when invalid, otherwise set timeout value
 	if timeoutString != "" {
 		timeoutInt, err := strconv.ParseInt(timeoutString, 10, 64)
 		if err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			w.Header().Add("Content-Type", "application/json; charset=utf-8")
-			json.NewEncoder(w).Encode(&errorResponse{"timeout is invalid"})
+			writeJSON(w, http.StatusBadRequest, &errorResponse{"timeout is invalid"})
 			return
 		}
 		timeout = timeoutInt
@@ -141,15 +133,11 @@ func ping(w http.ResponseWriter, req *http.Request) {
 	// ping the hostname and port
 	err := pingHost(hostname, port, network, timeout)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Header().Add("Content-Type", "application/json; charset=utf-8")
-		json.NewEncoder(w).Encode(&errorResponse{err.Error()})
+		writeJSON(w, http.StatusInternalServerError, &errorResponse{err.Error()})
 		return
 	}
 	// return HTTP OK
-	w.WriteHeader(http.StatusOK)
-	w.Header().Add("Content-Type", "application/json; charset=utf-8")
-	json.NewEncoder(w).Encode(&successResponse{"ping succeeded"})
+	writeJSON(w, http.StatusOK, &successResponse{"ping succeeded"})
 }
 
 func pingHost(hostname, port, network string, timeout int64) error {
@@ -172,6 +160,12 @@ func remoteAddrWithoutPort(req *http.Request) string {
 		remoteAddr = remoteAddr[0:index]
 	}
 	return remoteAddr
+}
+
+func writeJSON(w http.ResponseWriter, status int, v interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
 }
 
 func main() {
