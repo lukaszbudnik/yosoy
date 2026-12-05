@@ -7,7 +7,6 @@ RUN apk update && apk add git
 
 # build yosoy
 ADD . /go/yosoy
-RUN go env -w GOPROXY=direct
 RUN cd /go/yosoy && go build
 
 FROM alpine:3.24
