@@ -13,9 +13,17 @@ jobs:
     permissions:
       packages: write
       contents: read
+      id-token: write
+      attestations: write
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
       - name: Log in to Docker Hub
         uses: docker/login-action@v4.8.0
@@ -44,9 +52,24 @@ jobs:
             type=semver,pattern={{major}}
 
       - name: Build and push Docker images
+        id: push
         uses: docker/build-push-action@v7
         with:
           context: .
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          provenance: true
+          sbom: true
+
+      - name: Install cosign
+        if: github.event_name == 'release'
+        uses: sigstore/cosign-installer@v4
+
+      - name: Sign images with cosign
+        if: github.event_name == 'release'
+        run: |
+          cosign sign --yes --recursive \
+            lukasz/yosoy@${{ steps.push.outputs.digest }} \
+            ghcr.io/${{ github.repository }}@${{ steps.push.outputs.digest }}
