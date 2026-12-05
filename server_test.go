@@ -14,7 +14,7 @@ import (
 
 func TestHandler(t *testing.T) {
 	// Reset counter to ensure test isolation
-	counter = 0
+	counter.Store(0)
 
 	os.Setenv("YOSOY_SHOW_ENVS", "true")
 	os.Setenv("YOSOY_SHOW_FILES", ".gitignore,/file/does/not/exist")
@@ -305,4 +305,34 @@ func TestHandlerPingWithHostnameAndPortAndNetworkAndTimeoutInvalid(t *testing.T)
 	json.Unmarshal(buf.Bytes(), &response)
 	// test response
 	assert.Equal(t, "timeout is invalid", response.Error)
+}
+
+// TestHandlerConcurrentRequests issues N parallel requests and verifies no race and final counter == N
+func TestHandlerConcurrentRequests(t *testing.T) {
+	counter.Store(0)
+
+	const N = 100
+	done := make(chan bool, N)
+
+	for i := 0; i < N; i++ {
+		go func() {
+			req, err := http.NewRequest("GET", "https://example.org/test", nil)
+			if err != nil {
+				t.Error(err)
+				done <- false
+				return
+			}
+			rr := httptest.NewRecorder()
+			handler := http.HandlerFunc(handler)
+			handler.ServeHTTP(rr, req)
+			done <- true
+		}()
+	}
+
+	for i := 0; i < N; i++ {
+		<-done
+	}
+
+	finalCount := counter.Load()
+	assert.Equal(t, int64(N), finalCount)
 }

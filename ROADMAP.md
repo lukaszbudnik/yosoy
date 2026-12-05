@@ -41,15 +41,15 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ (YYYY-MM-DD) done · ⏸️ p
 
 ## Phase 1 — Correctness & hygiene
 
-### 1.1 Fix data race on request counter ⬜
+### 1.1 Fix data race on request counter ✅ (2026-12-05)
 
 **Problem:** `counter++` is executed concurrently from every request goroutine without synchronisation. `go test -race` with parallel requests will flag it, and counts are unreliable under load — exactly when someone uses yosoy to test load balancing.
 
 **Proposal:** Use `sync/atomic` (`atomic.Int64`).
 
 **Acceptance criteria:**
-- [ ] Test issuing N parallel requests passes under `go test -race`; final counter == N.
-- [ ] CI runs tests with `-race`.
+- [x] Test issuing N parallel requests passes under `go test -race`; final counter == N.
+- [x] CI runs tests with `-race`.
 
 ### 1.2 Fix missing `Content-Type` on ping responses ⬜
 
