@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gorilla/handlers"
@@ -177,6 +180,21 @@ func remoteAddrWithoutPort(req *http.Request) string {
 func main() {
 	log.Printf("yosoy is up %v\n", hostname)
 
+	port := os.Getenv("YOSOY_PORT")
+	if port == "" {
+		port = "80"
+	}
+
+	shutdownDelay := 0
+	shutdownDelayStr := os.Getenv("YOSOY_SHUTDOWN_DELAY")
+	if shutdownDelayStr != "" {
+		delay, err := strconv.Atoi(shutdownDelayStr)
+		if err != nil {
+			log.Fatalf("Invalid YOSOY_SHUTDOWN_DELAY: %v", err)
+		}
+		shutdownDelay = delay
+	}
+
 	r := mux.NewRouter()
 
 	r.Handle("/favicon.ico", r.NotFoundHandler)
@@ -188,5 +206,41 @@ func main() {
 	proxyRouter := handlers.ProxyHeaders(loggingRouter)
 	recoveryRouter := handlers.RecoveryHandler()(proxyRouter)
 
-	http.ListenAndServe(":80", recoveryRouter)
+	server := &http.Server{
+		Addr:    ":" + port,
+		Handler: recoveryRouter,
+	}
+
+	// Channel to listen for interrupt or terminate signal
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+
+	// Start server in a goroutine
+	go func() {
+		log.Printf("Server listening on port %s\n", port)
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("ListenAndServe error: %v", err)
+		}
+	}()
+
+	// Wait for interrupt signal
+	<-quit
+	log.Println("Shutdown signal received")
+
+	// Optional delay before shutdown
+	if shutdownDelay > 0 {
+		log.Printf("Waiting %d seconds before shutdown...\n", shutdownDelay)
+		time.Sleep(time.Duration(shutdownDelay) * time.Second)
+	}
+
+	// Graceful shutdown with 30 second timeout
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	log.Println("Shutting down server...")
+	if err := server.Shutdown(ctx); err != nil {
+		log.Fatalf("Server forced to shutdown: %v", err)
+	}
+
+	log.Println("Server exited")
 }

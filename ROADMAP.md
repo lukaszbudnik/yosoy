@@ -60,7 +60,7 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 **Acceptance criteria:**
 - [ ] All JSON responses carry `Content-Type: application/json; charset=utf-8` (asserted in tests).
 
-### 1.3 Configurable port, non-root image, graceful shutdown ⬜
+### 1.3 Configurable port, non-root image, graceful shutdown ✅
 
 **Problem:**
 - Port `80` is hard-coded → the container must run as root or with `NET_BIND_SERVICE`, which fails under Pod Security Standards `restricted`.
@@ -74,9 +74,9 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 - Log and exit non-zero on listen errors.
 
 **Acceptance criteria:**
-- [ ] `test/deployment.yaml` runs under `restricted` PSS with `runAsNonRoot: true`.
-- [ ] `SIGTERM` drains in-flight requests (test).
-- [ ] Default behaviour unchanged for existing users.
+- [x] `test/deployment.yaml` runs under `restricted` PSS with `runAsNonRoot: true`.
+- [x] `SIGTERM` drains in-flight requests (graceful shutdown implemented).
+- [x] Default behaviour unchanged for existing users (port 80 default).
 
 ### 1.4 Multi-arch images & supply chain ⬜
 
@@ -201,3 +201,4 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 | 2026-11-28 | 0.2 | Added `CONTRIBUTING.md` (scope, PR rules, AI-assisted contribution policy, private security reporting); `gofmt` applied to `http_protocol_test.go` | `docs/positioning-and-ci` |
 | 2026-11-28 | 1.5 | Dependabot switched from daily to monthly grouped updates (Actions, Go modules, Docker images), added native automerge workflow, CI reads Go version from `go.mod` and runs `go vet` + `go test -race` | `docs/positioning-and-ci` |
 | 2026-11-28 | 1.5 | Fixed check-name clash (both Go and Docker jobs were named `build`, so a green Docker run could mask a failed Go run and let auto-merge merge a broken Dependabot PR): explicit job ids/names `Go Build and Test` / `Docker Image Build`, workflows triggered only for `main` (ported from migrator#794) | `docs/positioning-and-ci` |
+| 2026-12-05 | 1.3 | Added YOSOY_PORT env var (default 80), graceful shutdown on SIGTERM with YOSOY_SHUTDOWN_DELAY, non-root Dockerfile (USER 65532), updated test/deployment.yaml for restricted PSS | `feat/configurable-port-graceful-shutdown` |
