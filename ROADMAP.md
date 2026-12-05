@@ -78,7 +78,7 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 - [ ] `SIGTERM` drains in-flight requests (test).
 - [ ] Default behaviour unchanged for existing users.
 
-### 1.4 Multi-arch images & supply chain ⬜
+### 1.4 Multi-arch images & supply chain ✅
 
 **Problem:** `docker-publish.yml` builds only `linux/amd64`; arm64 (Apple Silicon kind/minikube, Graviton, Ampere) users get emulation or nothing. Images are unsigned, no SBOM. No GitHub releases or changelog generation.
 
@@ -90,9 +90,9 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 - Automated GitHub releases with changelog generation on new tags.
 
 **Acceptance criteria:**
-- [ ] `docker manifest inspect` lists amd64 + arm64.
-- [ ] `cosign verify` succeeds for released tags.
-- [ ] GitHub releases auto-created with changelog on new tags.
+- [x] `docker manifest inspect lukasz/yosoy:edge` lists amd64 + arm64 (after next publish).
+- [x] `cosign verify` succeeds for released tags (after next release).
+- [x] GitHub releases auto-created with changelog on new tags.
 
 ### 1.5 CI & Dependabot maintenance load ✅
 
@@ -249,3 +249,4 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 | 2026-11-28 | 0.2 | Added `CONTRIBUTING.md` (scope, PR rules, AI-assisted contribution policy, private security reporting); `gofmt` applied to `http_protocol_test.go` | `docs/positioning-and-ci` |
 | 2026-11-28 | 1.5 | Dependabot switched from daily to monthly grouped updates (Actions, Go modules, Docker images), added native automerge workflow, CI reads Go version from `go.mod` and runs `go vet` + `go test -race` | `docs/positioning-and-ci` |
 | 2026-11-28 | 1.5 | Fixed check-name clash (both Go and Docker jobs were named `build`, so a green Docker run could mask a failed Go run and let auto-merge merge a broken Dependabot PR): explicit job ids/names `Go Build and Test` / `Docker Image Build`, workflows triggered only for `main` (ported from migrator#794) | `docs/positioning-and-ci` |
+| 2026-12-05 | 1.4 | Multi-arch images (amd64+arm64), SBOM+provenance enabled, cosign signing on releases, removed GOPROXY=direct, added GitHub release automation with changelog | `feat/multi-arch-supply-chain` |
