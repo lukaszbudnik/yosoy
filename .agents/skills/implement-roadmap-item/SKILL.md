@@ -51,7 +51,7 @@ Follow this procedure for **one** `ROADMAP.md` item per branch/PR. Always enforc
 
 6. **Update documentation and `ROADMAP.md`**
    - Update `README.md` (API, Configuration, HTTP protocol support, Security considerations, Kubernetes examples, and removing any resolved known-bug notes) so docs strictly match what the binary actually does.
-   - Check off completed acceptance criteria in `ROADMAP.md`, flip the item status to `✅`, and append a concise row to the **Work log** table.
+   - Check off completed acceptance criteria in `ROADMAP.md` and flip the item heading status to `✅ (YYYY-MM-DD)`.
 
 7. **Commit and hand off**
    - Verify `git status` contains only intended tracked changes.

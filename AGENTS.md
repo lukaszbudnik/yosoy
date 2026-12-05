@@ -11,7 +11,7 @@ Lightweight Kubernetes networking troubleshooting HTTP service written in Go (si
 - `test/deployment.yaml` — sample Kubernetes Deployment + Service using Downward API (`YOSOY_SHOW_ENVS`, `YOSOY_SHOW_FILES`)
 - `.github/workflows/` — `go.yml` (`Go Build and Test`), `docker-image.yml` (`Docker Image Build`), `docker-publish.yml`, `automerge.yml`
 - `CONTRIBUTING.md` — scope, PR guidelines, AI-assisted contribution policy, and private security reporting
-- `ROADMAP.md` — prioritized backlog with acceptance criteria, Non-goals, and Work log
+- `ROADMAP.md` — prioritized backlog with acceptance criteria and Non-goals
 
 ## Non-Negotiable Principles
 
@@ -34,7 +34,7 @@ Run all applicable checks before finishing any code change:
    - `docker build -t yosoy-local:latest .`
    - Run the container (`docker run -d --rm --name yosoy-smoke -p 3333:80 yosoy-local:latest`), verify both the catch-all JSON response (e.g. `curl -s -X DELETE -H 'x-api-key: abc123' 'http://localhost:3333/sample/path?with=params'` contains `"method":"DELETE"`) and `/_/yosoy/ping` (e.g. `curl -s 'http://localhost:3333/_/yosoy/ping?h=127.0.0.1&p=80'` returns `"ping succeeded"`), exercise any new behavior added by the PR, then stop the container (`docker stop yosoy-smoke`)
 6. If `test/deployment.yaml` changed: validate YAML syntax and verify any new env vars/ports match `README.md` and the binary
-7. Update `README.md` (API, Configuration, HTTP protocol support, Security considerations — never document behavior the binary does not actually serve) and `ROADMAP.md` (acceptance checkboxes, status icon, and **Work log** row) for roadmap work
+7. Update `README.md` (API, Configuration, HTTP protocol support, Security considerations — never document behavior the binary does not actually serve) and `ROADMAP.md` (acceptance checkboxes and inline status `✅ (YYYY-MM-DD)`) for roadmap work
 
 ## Required CI Checks on `main`
 
