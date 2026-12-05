@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net"
@@ -100,6 +101,10 @@ func handler(w http.ResponseWriter, req *http.Request) {
 }
 
 func ping(w http.ResponseWriter, req *http.Request) {
+	handlePing(w, req, defaultPingAnalyzer)
+}
+
+func handlePing(w http.ResponseWriter, req *http.Request, analyzer *pingAnalyzer) {
 	// Check if ping endpoint is enabled
 	pingEnabled := os.Getenv("YOSOY_PING_ENABLED")
 	if strings.ToLower(pingEnabled) == "false" || pingEnabled == "0" {
@@ -107,53 +112,16 @@ func ping(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// get h, p, n, t parameters from query string
-	hostname := req.URL.Query().Get("h")
-	port := req.URL.Query().Get("p")
-	network := req.URL.Query().Get("n")
-	timeoutString := req.URL.Query().Get("t")
+	// get h, p, n, t, detail, tls, sni parameters from query string
+	query := req.URL.Query()
+	hostname := query.Get("h")
+	port := query.Get("p")
+	network := query.Get("n")
+	timeoutString := query.Get("t")
+	detailString := query.Get("detail")
+	tlsString := query.Get("tls")
+	sni := strings.TrimSpace(query.Get("sni"))
 	var timeout int64 = PING_DEFAULT_TIMEOUT
-
-	// Check allow-list if configured
-	pingAllow := os.Getenv("YOSOY_PING_ALLOW")
-	if pingAllow != "" {
-		allowed := false
-		allowedTargets := strings.Split(pingAllow, ",")
-		for _, target := range allowedTargets {
-			target = strings.TrimSpace(target)
-			// Check if target is a CIDR
-			if strings.Contains(target, "/") {
-				_, cidr, err := net.ParseCIDR(target)
-				if err != nil {
-					log.Printf("Invalid CIDR in YOSOY_PING_ALLOW: %v", target)
-					continue
-				}
-				// Resolve hostname to IP
-				ips, err := net.LookupIP(hostname)
-				if err == nil {
-					for _, ip := range ips {
-						if cidr.Contains(ip) {
-							allowed = true
-							break
-						}
-					}
-				}
-			} else {
-				// Exact hostname match (or wildcard)
-				if target == hostname || target == "*" {
-					allowed = true
-					break
-				}
-			}
-			if allowed {
-				break
-			}
-		}
-		if !allowed {
-			writeJSON(w, http.StatusForbidden, &errorResponse{"target not in allow-list"})
-			return
-		}
-	}
 
 	// return HTTP BadRequest when hostname is empty
 	if hostname == "" {
@@ -165,19 +133,100 @@ func ping(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, http.StatusBadRequest, &errorResponse{"port is empty"})
 		return
 	}
-	// check if timeoutString is a valid int64, return HTTP BadRequest when invalid, otherwise set timeout value
+	// check if timeoutString is a valid int64 within [1, pingMaxTimeoutSeconds]
 	if timeoutString != "" {
 		timeoutInt, err := strconv.ParseInt(timeoutString, 10, 64)
-		if err != nil {
+		if err != nil || timeoutInt <= 0 {
 			writeJSON(w, http.StatusBadRequest, &errorResponse{"timeout is invalid"})
+			return
+		}
+		if timeoutInt > pingMaxTimeoutSeconds {
+			writeJSON(w, http.StatusBadRequest, &errorResponse{"timeout exceeds maximum of 60 seconds"})
 			return
 		}
 		timeout = timeoutInt
 	}
 
+	detail, ok := parseBoolQueryParam(detailString)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, &errorResponse{"detail is invalid"})
+		return
+	}
+	useTLS, ok := parseBoolQueryParam(tlsString)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, &errorResponse{"tls is invalid"})
+		return
+	}
+	if useTLS {
+		detail = true
+	}
+
 	// if network is empty set default to tcp
 	if network == "" {
 		network = PING_DEFAULT_NETWORK
+	}
+
+	if sni != "" && !useTLS {
+		writeJSON(w, http.StatusBadRequest, &errorResponse{"sni requires tls=true"})
+		return
+	}
+	if useTLS && !isTCPNetwork(network) {
+		writeJSON(w, http.StatusBadRequest, &errorResponse{"tls requires a tcp network"})
+		return
+	}
+
+	allow := parsePingAllowList(os.Getenv("YOSOY_PING_ALLOW"))
+
+	if detail {
+		opts := pingOptions{
+			Host:    hostname,
+			Port:    port,
+			Network: network,
+			Timeout: time.Duration(timeout) * time.Second,
+			Detail:  true,
+			TLS:     useTLS,
+			SNI:     sni,
+		}
+		report, forbidden := analyzer.analyze(req.Context(), opts, allow)
+		if forbidden {
+			writeJSON(w, http.StatusForbidden, &errorResponse{"target not in allow-list"})
+			return
+		}
+		if !report.OK {
+			writeJSON(w, http.StatusInternalServerError, report)
+			return
+		}
+		writeJSON(w, http.StatusOK, report)
+		return
+	}
+
+	// Legacy mode: enforce allow-list (resolving CIDR targets once to prevent DNS rebinding)
+	if allow.configured && !allow.hostAllowed(hostname) {
+		ctx, cancel := context.WithTimeout(req.Context(), time.Duration(timeout)*time.Second)
+		defer cancel()
+		ips, _, forbidden, _ := analyzer.resolveAndCheckAllow(ctx, hostname, network, allow)
+		if forbidden || len(ips) == 0 {
+			writeJSON(w, http.StatusForbidden, &errorResponse{"target not in allow-list"})
+			return
+		}
+		var dialErr error
+		maxAttempts := min(len(ips), pingMaxConnectIPs)
+		for i := 0; i < maxAttempts; i++ {
+			attemptCtx, attemptCancel := attemptContext(ctx, maxAttempts-i)
+			conn, err := analyzer.dialContext(attemptCtx, network, net.JoinHostPort(ips[i].String(), port))
+			attemptCancel()
+			if err == nil {
+				conn.Close()
+				writeJSON(w, http.StatusOK, &successResponse{"ping succeeded"})
+				return
+			}
+			dialErr = err
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		writeJSON(w, http.StatusInternalServerError, &errorResponse{dialErr.Error()})
+		return
 	}
 
 	// ping the hostname and port
@@ -195,7 +244,7 @@ func pingHost(hostname, port, network string, timeout int64) error {
 	timeoutDuration := time.Duration(timeout) * time.Second
 
 	// open a socket to hostname and port
-	conn, err := net.DialTimeout(network, hostname+":"+port, timeoutDuration)
+	conn, err := net.DialTimeout(network, net.JoinHostPort(hostname, port), timeoutDuration)
 	if err != nil {
 		return err
 	}

@@ -95,17 +95,38 @@ Check [Sample JSON response](#sample-json-response) for an example.
 
 ### ping/reachability analyzer
 
-yosoy exposes a dedicated `/_/yosoy/ping` endpoint. It checks whether the yosoy instance can open a connection to a given endpoint, and accepts 4 query parameters:
+yosoy exposes a dedicated `/_/yosoy/ping` endpoint. It checks whether the yosoy instance can open a connection to a given endpoint, and accepts the following query parameters:
 
-* `h` - required - hostname of the endpoint
+* `h` - required - hostname or IP address of the endpoint
 * `p` - required - port of the endpoint
-* `n` - optional - network. All valid Go networks are supported (including `tcp`, `tcp4`, `tcp6`, `udp`, etc.). Defaults to `tcp`. An unknown network returns an error.
-* `t` - optional - timeout in seconds. Defaults to `10`. An invalid integer returns an error.
+* `n` - optional - network. All valid Go networks are supported in legacy mode; detailed mode supports `tcp`, `tcp4`, `tcp6`, `udp`, `udp4`, and `udp6`. Defaults to `tcp`.
+* `t` - optional - timeout in seconds (`1`–`60`). Defaults to `10`.
+* `detail` - optional - set to `true` (`1`, `yes`, `on`) for structured stage-by-stage output covering DNS resolution (resolved IPs, CNAME, `/etc/resolv.conf` nameservers/search/`ndots`), TCP/UDP connect attempts (up to 8 resolved IPs with local/remote addresses and durations), error classification, and Kubernetes troubleshooting hints. Omitting `detail` (or `detail=false`) preserves the legacy response format verbatim.
+* `tls` - optional - set to `true` (`1`, `yes`, `on`) to perform a TLS handshake and certificate verification after TCP connect (TCP networks only; automatically enables `detail=true`). Reports negotiated TLS version, cipher suite, ALPN protocol, verification status, and the full peer certificate chain (subject, issuer, SANs, validity dates) even when verification fails.
+* `sni` - optional - overrides the TLS SNI / hostname verification target when `tls=true` (defaults to `h`). Useful when probing a Pod or Service IP directly to inspect Ingress/mesh virtual-host certificates.
 
-It returns HTTP `200` when the connection succeeds, `400` for invalid parameters, and `500` with the underlying error (DNS failure, connection refused, timeout, ...) otherwise.
+It returns HTTP `200` when the check succeeds, `400` for invalid parameters, `403` when disabled or blocked by `YOSOY_PING_ALLOW`, and `500` when reachability or TLS verification fails. When `YOSOY_PING_ALLOW` uses CIDR rules, DNS is resolved once and only allowed IPs are dialed (preventing DNS rebinding).
+
+#### Error classifications (`detail=true` / `tls=true`)
+
+| Stage | `result` | What it usually means in Kubernetes |
+|-------|----------|-------------------------------------|
+| `dns` | `dns_not_found` | Typo, wrong namespace (`svc` vs `svc.ns.svc.cluster.local`), or headless Service with no endpoints |
+| `dns` | `dns_timeout` | CoreDNS unreachable (often a `NetworkPolicy` blocking egress to port 53) or overloaded |
+| `dns` | `dns_error` | SERVFAIL or broken upstream DNS forwarder |
+| `connect` | `refused` | Host is reachable, nothing listening on the port (wrong `targetPort` or Service with no ready endpoints) |
+| `connect` | `timeout` | Packets silently dropped (`NetworkPolicy`, cloud security group/NACL/firewall, black-hole route, or host down) |
+| `connect` | `unreachable` | No route, address-family mismatch, or firewall/CNI actively rejecting with ICMP |
+| `connect` | `reset` | Middlebox, proxy, load balancer, or service mesh closed the connection |
+| `connect` | `permission_denied` | Local egress iptables rule, seccomp profile, or host firewall |
+| `connect` | `invalid_network` | Unsupported `n` parameter |
+| `tls` | `tls_timeout` | Handshake stalled after TCP connect (possible MTU/path-MTU black hole or L7 firewall) |
+| `tls` | `tls_handshake_error` | Plaintext target, required mTLS client cert, rejected SNI, or TLS version mismatch |
+| `tls` | `tls_verify_error` | Expired cert, untrusted CA / self-signed cert, or hostname/SAN mismatch (`certificates` still returned) |
 
 > [!NOTE]
-> UDP is connectionless, so `n=udp` succeeds as soon as the address resolves. It does not prove the remote port is reachable.
+> - **NetworkPolicy vs. cloud security group:** from inside a pod, both silently drop packets and appear as `timeout`. Compare a same-namespace pod-to-pod probe against a pod-to-external/node probe to narrow down which layer is dropping traffic.
+> - **UDP:** UDP is connectionless, so `n=udp` succeeds as soon as the address resolves and local routing allows it. It does not prove the remote port is listening.
 
 Check [Sample ping/reachability analyzer responses](#sample-pingreachability-analyzer-responses) for examples.
 
@@ -271,6 +292,78 @@ curl -v "http://localhost/_/yosoy/ping?h=127.0.0.1&p=12345"
 > [!NOTE]
 > The body is JSON, but the `Content-Type` header is currently `text/plain`. This is a known bug tracked as item 1.2 in [ROADMAP.md](ROADMAP.md).
 
+For structured stage-by-stage diagnostics (DNS + connect + error classification), pass `detail=true`:
+
+```bash
+curl -s "http://localhost/_/yosoy/ping?h=127.0.0.1&p=12345&detail=true" | jq
+```
+
+```json
+{
+  "target": {"host": "127.0.0.1", "port": "12345", "network": "tcp"},
+  "ok": false,
+  "stage": "connect",
+  "result": "refused",
+  "hint": "Connection refused: target host is reachable, but nothing is listening on this port (check targetPort or whether the Service has ready endpoints)",
+  "error": "dial tcp 127.0.0.1:12345: connect: connection refused",
+  "durationMs": 1,
+  "dns": {"skipped": true, "durationMs": 0, "addresses": ["127.0.0.1"], "result": "ok"},
+  "connect": [
+    {
+      "address": "127.0.0.1:12345",
+      "durationMs": 1,
+      "result": "refused",
+      "error": "dial tcp 127.0.0.1:12345: connect: connection refused"
+    }
+  ]
+}
+```
+
+To also inspect TLS negotiation and peer certificates (for example, checking whether an Ingress or service mesh is presenting the expected certificate and SANs for a given SNI):
+
+```bash
+curl -s "http://localhost/_/yosoy/ping?h=google.com&p=443&tls=true" | jq
+```
+
+```json
+{
+  "target": {"host": "google.com", "port": "443", "network": "tcp", "tls": true, "sni": "google.com"},
+  "ok": true,
+  "stage": "tls",
+  "result": "ok",
+  "durationMs": 62,
+  "dns": {
+    "durationMs": 5,
+    "addresses": ["142.250.185.78"],
+    "resolver": {"nameservers": ["10.96.0.10"], "search": ["default.svc.cluster.local"], "ndots": 5},
+    "result": "ok"
+  },
+  "connect": [
+    {"address": "142.250.185.78:443", "localAddr": "10.244.0.12:41902", "remoteAddr": "142.250.185.78:443", "durationMs": 18, "result": "ok"}
+  ],
+  "tls": {
+    "serverName": "google.com",
+    "durationMs": 39,
+    "version": "TLS 1.3",
+    "cipherSuite": "TLS_AES_128_GCM_SHA256",
+    "negotiatedProtocol": "h2",
+    "verified": true,
+    "certificates": [
+      {
+        "subject": "CN=*.google.com",
+        "issuer": "CN=WR2,O=Google Trust Services,C=US",
+        "dnsNames": ["*.google.com", "google.com"],
+        "notBefore": "2026-10-12T08:00:00Z",
+        "notAfter": "2027-01-04T08:00:00Z",
+        "expired": false,
+        "daysUntilExpiry": 30
+      }
+    ],
+    "result": "ok"
+  }
+}
+```
+
 ## Building and testing locally
 
 Run tests and start yosoy directly on port 80:
@@ -279,7 +372,7 @@ Run tests and start yosoy directly on port 80:
 go vet ./...
 go test -race -coverprofile cover.out ./...
 go tool cover -html=cover.out
-go run server.go
+go run .
 ```
 
 Build a local Docker image and run it on port 8080:
