@@ -137,20 +137,20 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ (YYYY-MM-DD) done · ⏸️ p
 
 ## Phase 2 — Troubleshooting features (the reason to keep the project)
 
-### 2.1 Richer reachability analyzer ⬜
+### 2.1 Richer reachability analyzer ✅ (2026-12-05)
 
 **Problem:** `/_/yosoy/ping` returns only "succeeded" or a raw Go error string. When debugging k8s networking you usually want to know *which stage* failed and how long it took.
 
-**Proposal:** Keep the existing endpoint backward compatible and add structured output:
-- DNS stage: resolved IPs, resolver used, duration (distinguishes CoreDNS problems from network policy drops).
-- Connect stage: duration, local/remote address used.
-- Optional `tls=true`: handshake duration, negotiated version/ALPN, certificate chain subject/SANs/expiry — answers "is the mesh/ingress presenting the right cert?".
-- Optional `http=<path>`: issue an HTTP(S) GET and return status, headers, timing.
-- Error classification: `dns_error`, `timeout` (likely NetworkPolicy/firewall drop), `refused` (reachable host, nothing listening), `tls_error`.
+**Proposal:** Keep the existing endpoint backward compatible and add structured output (`detail=true`, auto-enabled by `tls=true`):
+- DNS stage: resolved IPs, CNAME, `/etc/resolv.conf` resolver details (nameservers/search/`ndots`), duration (distinguishes CoreDNS problems from network policy drops).
+- Connect stage: per-IP attempts (up to 8), duration, local/remote address used; single DNS resolution integrated with `YOSOY_PING_ALLOW` CIDRs (prevents DNS rebinding).
+- Optional `tls=true` (plus `sni=` override): handshake duration, negotiated version/cipher/ALPN, verification status, and certificate chain subject/SANs/expiry (still returned on verification failure) — answers "is the mesh/ingress presenting the right cert?".
+- Error classification: `dns_not_found`, `dns_timeout`, `dns_error`, `refused`, `timeout`, `unreachable`, `reset`, `permission_denied`, `invalid_network`, `tls_timeout`, `tls_handshake_error`, `tls_verify_error`.
+- *(Optional `http=<path>` stage deferred to backlog `B13`.)*
 
 **Acceptance criteria:**
-- [ ] Existing `h/p/n/t` behaviour and response format unchanged unless new params/`Accept` used.
-- [ ] Each error class covered by tests.
+- [x] Existing `h/p/n/t` behaviour and response format unchanged unless new params (`detail=true`, `tls=true`) used.
+- [x] Each error class covered by tests.
 
 ### 2.2 Controllable responses for infra testing ⬜
 
@@ -229,6 +229,7 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ (YYYY-MM-DD) done · ⏸️ p
 | B10 | `golangci-lint` in CI | Deferred from 1.5: `errcheck` would currently fail (ignored `Encode`, `Close` and `ListenAndServe` errors); enable after 1.2/1.3. |
 | B11 | Documentation site | Examples, recipes, comparison table; a README alone is not enough for a troubleshooting tool. GitHub Pages or docs/ folder. |
 | B12 | Community feedback loop | Issue triage process, roadmap voting, discussion board for feature requests. |
+| B13 | HTTP stage for reachability analyzer (`http=<path>`) | Follow-up to 2.1: optional HTTP(S) GET over the already-dialed IP with `httptrace` timings and whitelisted headers (no body to limit SSRF impact). |
 
 ---
 

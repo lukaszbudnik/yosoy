@@ -11,6 +11,7 @@ RUN go env -w GOPROXY=direct
 RUN cd /go/yosoy && go build
 
 FROM alpine:3.24
+RUN apk add --no-cache ca-certificates
 COPY --from=builder /go/yosoy/yosoy /bin
 
 # register entrypoint
