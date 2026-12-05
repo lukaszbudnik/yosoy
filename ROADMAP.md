@@ -1,9 +1,9 @@
-# yosoy roadmap & work log
+# yosoy roadmap
 
 Living document tracking planned improvements. Items are addressed top to bottom.
 Each item has: **Problem**, **Proposal**, **Acceptance criteria**, and a **Status**.
 
-Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
+Status legend: ⬜ todo · 🟨 in progress · ✅ (YYYY-MM-DD) done · ⏸️ parked
 
 **Guiding principle:** yosoy stays a *single small binary with zero required configuration*. A feature belongs here only if it helps answer *"what does the network path between the caller and this pod look like?"* or *"how does my infra (ingress, LB, mesh, cache) behave when the backend does X?"*. Anything else is out of scope (see [Non-goals](#non-goals)).
 
@@ -11,7 +11,7 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 
 ## Phase 0 — Positioning & README
 
-### 0.1 Reposition as a Kubernetes networking troubleshooting tool ✅
+### 0.1 Reposition as a Kubernetes networking troubleshooting tool ✅ (2026-11-28)
 
 **Problem:** The README leads with "stubbing and prototyping distributed applications". The space of "echo servers" is crowded (`traefik/whoami`, `mendhak/http-https-echo`, `ealen/echo-server`, `mccutchen/go-httpbin`, `stefanprodan/podinfo`), and the README does not explain why someone should pick yosoy over them. The real differentiators — the reachability analyzer, Downward API file exposure, and CORS-friendly JSON for SPAs — are buried.
 
@@ -27,7 +27,7 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 - [x] No documented feature the binary does not actually provide.
 - [x] Security note present.
 
-### 0.2 Contribution guidelines ✅
+### 0.2 Contribution guidelines ✅ (2026-11-28)
 
 **Problem:** There is no `CONTRIBUTING.md`, so contributors have no stated scope, quality bar or policy for AI-assisted contributions.
 
@@ -94,7 +94,7 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 - [ ] `cosign verify` succeeds for released tags.
 - [ ] GitHub releases auto-created with changelog on new tags.
 
-### 1.5 CI & Dependabot maintenance load ✅
+### 1.5 CI & Dependabot maintenance load ✅ (2026-11-28)
 
 **Problem:** Dependabot runs **daily** across three ecosystems for a ~200-line project — most of the 170 commits are dependency bumps. Go version is inconsistent (`go.mod` 1.25, CI 1.25, Dockerfile 1.27).
 
@@ -237,15 +237,3 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸️ parked
 - Becoming a full debugging toolbox (`tcpdump`, `dig`, shells) — use `nicolaka/netshoot` or `kubectl debug`.
 - A general-purpose mock server with scripted responses (WireMock, Mockoon).
 - Persisting state or requiring configuration to start.
-
----
-
-## Work log
-
-| Date | Item | Change | PR / commit |
-|------|------|--------|-------------|
-| 2026-11-28 | — | Roadmap created after project review | — |
-| 2026-11-28 | 0.1 | README reworked: troubleshooting-focused tagline, mermaid diagram, Kubernetes quick start, use-case table, "How yosoy compares", configuration table, corrected HTTP/2 claim, security considerations, ping `Content-Type` known-bug note | `docs/positioning-and-ci` |
-| 2026-11-28 | 0.2 | Added `CONTRIBUTING.md` (scope, PR rules, AI-assisted contribution policy, private security reporting); `gofmt` applied to `http_protocol_test.go` | `docs/positioning-and-ci` |
-| 2026-11-28 | 1.5 | Dependabot switched from daily to monthly grouped updates (Actions, Go modules, Docker images), added native automerge workflow, CI reads Go version from `go.mod` and runs `go vet` + `go test -race` | `docs/positioning-and-ci` |
-| 2026-11-28 | 1.5 | Fixed check-name clash (both Go and Docker jobs were named `build`, so a green Docker run could mask a failed Go run and let auto-merge merge a broken Dependabot PR): explicit job ids/names `Go Build and Test` / `Docker Image Build`, workflows triggered only for `main` (ported from migrator#794) | `docs/positioning-and-ci` |

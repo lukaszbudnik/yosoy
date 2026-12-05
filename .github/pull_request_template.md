@@ -19,4 +19,4 @@
 - [ ] Follows [`AGENTS.md`](AGENTS.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md) rules (single logical change, stays in scope / respects Non-goals, no unrequested workflow/Dockerfile edits, no unnecessary dependencies)
 - [ ] All acceptance criteria in [`ROADMAP.md`](ROADMAP.md) satisfied and covered by Go tests (bug fixes include a test that fails without the fix)
 - [ ] Local Go & Docker quality gates passed (`gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -race -count=1 ./...`, and `docker build` + container smoke test)
-- [ ] Documentation updated (`README.md` and `ROADMAP.md` status + Work log)
+- [ ] Documentation updated (`README.md` and `ROADMAP.md` checkboxes + `✅ (YYYY-MM-DD)` status)

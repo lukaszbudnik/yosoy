@@ -41,7 +41,7 @@ curl -s -X DELETE 'http://localhost:8080/sample/path?with=params'
 - **Link the issue or roadmap item** (e.g. `Closes #123`, `ROADMAP 1.2`).
 - **Add or update tests.** Bug fixes need a test that fails without the fix.
 - **Keep backward compatibility.** Existing endpoints, JSON field names, env variables, the default port and the default behaviour must not change without prior agreement. New behaviour should be opt-in.
-- **Update the docs.** If behaviour changes, update `README.md` (and `ROADMAP.md` status / work log for roadmap items).
+- **Update the docs.** If behaviour changes, update `README.md` (and `ROADMAP.md` checkboxes and `✅ (YYYY-MM-DD)` status for roadmap items).
 - **No new dependencies** without discussion. The standard library is preferred.
 - **Don't change `.github/workflows/`, `Dockerfile` or release tooling** unless that is the agreed purpose of the PR.
 - Write the PR description yourself: what changed, why, and how you tested it.
