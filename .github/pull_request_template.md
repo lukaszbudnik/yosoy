@@ -20,3 +20,8 @@
 - [ ] All acceptance criteria in [`ROADMAP.md`](ROADMAP.md) satisfied and covered by Go tests (bug fixes include a test that fails without the fix)
 - [ ] Local Go & Docker quality gates passed (`gofmt -l .`, `go vet ./...`, `go build ./...`, `go test -race -count=1 ./...`, and `docker build` + container smoke test)
 - [ ] Documentation updated (`README.md` and `ROADMAP.md` checkboxes + `✅ (YYYY-MM-DD)` status)
+
+## Development & Verification Metrics *(optional — recommended for AI agents)*
+
+<!-- Paste output of: python3 .agents/skills/implement-roadmap-item/scripts/collect_dev_metrics.py report -->
+<!-- Captures wall-clock time, Go build/test rounds, test counts, diff footprint, and (when exposed by runtime) token usage. -->
