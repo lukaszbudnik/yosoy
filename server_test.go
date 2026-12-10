@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,7 +15,7 @@ import (
 
 func TestHandler(t *testing.T) {
 	// Reset counter to ensure test isolation
-	counter = 0
+	counter.Store(0)
 
 	os.Setenv("YOSOY_SHOW_ENVS", "true")
 	os.Setenv("YOSOY_SHOW_FILES", ".gitignore,/file/does/not/exist")
@@ -42,7 +43,7 @@ func TestHandler(t *testing.T) {
 	json.Unmarshal(buf.Bytes(), &response)
 
 	// test response
-	assert.Equal(t, 1, response.Counter)
+	assert.Equal(t, int64(1), response.Counter)
 	assert.Equal(t, "example.org", response.Host)
 	assert.Equal(t, "GET", response.Method)
 	assert.Equal(t, "https", response.Scheme)
@@ -305,4 +306,59 @@ func TestHandlerPingWithHostnameAndPortAndNetworkAndTimeoutInvalid(t *testing.T)
 	json.Unmarshal(buf.Bytes(), &response)
 	// test response
 	assert.Equal(t, "timeout is invalid", response.Error)
+}
+
+// TestHandlerConcurrentRequests issues N parallel requests and verifies no race and final counter == N
+func TestHandlerConcurrentRequests(t *testing.T) {
+	counter.Store(0)
+	t.Setenv("YOSOY_SHOW_ENVS", "")
+	t.Setenv("YOSOY_SHOW_FILES", "")
+
+	const N = 100
+	responses := make([]response, N)
+	start := make(chan struct{})
+
+	var wg sync.WaitGroup
+	for i := 0; i < N; i++ {
+		wg.Add(1)
+		i := i
+		go func() {
+			defer wg.Done()
+			<-start
+			req := httptest.NewRequest(http.MethodGet, "https://example.org/test", nil)
+			rr := httptest.NewRecorder()
+			handler(rr, req)
+
+			if status := rr.Code; status != http.StatusOK {
+				t.Errorf("handler returned status %v, want %v", status, http.StatusOK)
+				return
+			}
+
+			var resp response
+			if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {
+				t.Errorf("failed to decode response: %v", err)
+				return
+			}
+			responses[i] = resp
+		}()
+	}
+
+	close(start)
+	wg.Wait()
+
+	finalCount := counter.Load()
+	assert.Equal(t, int64(N), finalCount)
+
+	// Verify unique counter values 1..N
+	seen := make(map[int64]bool)
+	for _, resp := range responses {
+		if resp.Counter < 1 || resp.Counter > N {
+			t.Errorf("counter %d out of range [1, %d]", resp.Counter, N)
+		}
+		if seen[resp.Counter] {
+			t.Errorf("duplicate counter value %d", resp.Counter)
+		}
+		seen[resp.Counter] = true
+	}
+	assert.Equal(t, N, len(seen))
 }

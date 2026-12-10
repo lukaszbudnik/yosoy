@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/handlers"
@@ -25,7 +26,7 @@ type response struct {
 	RequestURI   string              `json:"requestUri"`
 	URL          string              `json:"url"`
 	RemoteAddr   string              `json:"remoteAddr"`
-	Counter      int                 `json:"counter"`
+	Counter      int64               `json:"counter"`
 	Headers      map[string][]string `json:"headers"`
 	Hostname     string              `json:"hostname"`
 	EnvVariables []string            `json:"envVariables,omitempty"`
@@ -40,7 +41,7 @@ type successResponse struct {
 	Message string `json:"message"`
 }
 
-var counter = 0
+var counter atomic.Int64
 var hostname = os.Getenv("HOSTNAME")
 
 func preflight(w http.ResponseWriter, req *http.Request) {
@@ -61,8 +62,7 @@ func handler(w http.ResponseWriter, req *http.Request) {
 
 	response := &response{}
 
-	counter++
-	response.Counter = counter
+	response.Counter = counter.Add(1)
 
 	remoteAddr := remoteAddrWithoutPort(req)
 	response.RemoteAddr = remoteAddr
