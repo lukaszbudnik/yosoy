@@ -306,3 +306,62 @@ func TestHandlerPingWithHostnameAndPortAndNetworkAndTimeoutInvalid(t *testing.T)
 	// test response
 	assert.Equal(t, "timeout is invalid", response.Error)
 }
+
+// TestPingEndpointDisabled verifies ping returns 403 when YOSOY_PING_ENABLED=false
+func TestPingEndpointDisabled(t *testing.T) {
+	os.Setenv("YOSOY_PING_ENABLED", "false")
+	defer os.Unsetenv("YOSOY_PING_ENABLED")
+
+	req, err := http.NewRequest("GET", "http://example.org/_/yosoy/ping?h=google.com&p=80", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rr := httptest.NewRecorder()
+	handler := http.HandlerFunc(ping)
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusForbidden, rr.Code)
+
+	var response errorResponse
+	json.Unmarshal(rr.Body.Bytes(), &response)
+	assert.Equal(t, "ping endpoint is disabled", response.Error)
+}
+
+// TestPingAllowListHostname verifies only allowed hosts can be pinged
+func TestPingAllowListHostname(t *testing.T) {
+	os.Setenv("YOSOY_PING_ALLOW", "google.com,github.com")
+	defer os.Unsetenv("YOSOY_PING_ALLOW")
+
+	// Allowed host
+	req, _ := http.NewRequest("GET", "http://example.org/_/yosoy/ping?h=google.com&p=80", nil)
+	rr := httptest.NewRecorder()
+	handler := http.HandlerFunc(ping)
+	handler.ServeHTTP(rr, req)
+	assert.Equal(t, http.StatusOK, rr.Code)
+
+	// Disallowed host
+	req, _ = http.NewRequest("GET", "http://example.org/_/yosoy/ping?h=evil.com&p=80", nil)
+	rr = httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	assert.Equal(t, http.StatusForbidden, rr.Code)
+
+	var response errorResponse
+	json.Unmarshal(rr.Body.Bytes(), &response)
+	assert.Equal(t, "target not in allow-list", response.Error)
+}
+
+// TestPingAllowListCIDR verifies CIDR-based allow-list
+func TestPingAllowListCIDR(t *testing.T) {
+	os.Setenv("YOSOY_PING_ALLOW", "127.0.0.0/8")
+	defer os.Unsetenv("YOSOY_PING_ALLOW")
+
+	// Should allow 127.0.0.1
+	req, _ := http.NewRequest("GET", "http://example.org/_/yosoy/ping?h=127.0.0.1&p=80", nil)
+	rr := httptest.NewRecorder()
+	handler := http.HandlerFunc(ping)
+	handler.ServeHTTP(rr, req)
+
+	// Will fail connection but should pass allow-list check (not 403)
+	assert.NotEqual(t, http.StatusForbidden, rr.Code)
+}
