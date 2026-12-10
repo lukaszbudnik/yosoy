@@ -265,9 +265,6 @@ curl -v "http://localhost/_/yosoy/ping?h=127.0.0.1&p=12345"
 {"error":"dial tcp 127.0.0.1:12345: connect: connection refused"}
 ```
 
-> [!NOTE]
-> The body is JSON, but the `Content-Type` header is currently `text/plain`. This is a known bug tracked as item 1.2 in [ROADMAP.md](ROADMAP.md).
-
 ## Building and testing locally
 
 Run tests and start yosoy directly on port 80:
