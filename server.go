@@ -26,7 +26,7 @@ type response struct {
 	RequestURI   string              `json:"requestUri"`
 	URL          string              `json:"url"`
 	RemoteAddr   string              `json:"remoteAddr"`
-	Counter      int                 `json:"counter"`
+	Counter      int64               `json:"counter"`
 	Headers      map[string][]string `json:"headers"`
 	Hostname     string              `json:"hostname"`
 	EnvVariables []string            `json:"envVariables,omitempty"`
@@ -62,8 +62,7 @@ func handler(w http.ResponseWriter, req *http.Request) {
 
 	response := &response{}
 
-	currentCounter := counter.Add(1)
-	response.Counter = int(currentCounter)
+	response.Counter = counter.Add(1)
 
 	remoteAddr := remoteAddrWithoutPort(req)
 	response.RemoteAddr = remoteAddr
