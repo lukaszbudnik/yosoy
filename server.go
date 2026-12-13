@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 const PING_DEFAULT_TIMEOUT = 10
 const PING_DEFAULT_NETWORK = "tcp"
+const jsonContentType = "application/json; charset=utf-8"
 
 type response struct {
 	Host         string              `json:"host"`
@@ -162,10 +164,12 @@ func remoteAddrWithoutPort(req *http.Request) string {
 	return remoteAddr
 }
 
-func writeJSON(w http.ResponseWriter, status int, v interface{}) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", jsonContentType)
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	if err := json.NewEncoder(w).Encode(v); err != nil && !errors.Is(err, http.ErrBodyNotAllowed) {
+		log.Printf("Could not write JSON response: %v\n", err)
+	}
 }
 
 func main() {

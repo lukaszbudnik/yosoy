@@ -243,7 +243,7 @@ curl -v "http://localhost/_/yosoy/ping?h=google.com&p=443"
 < HTTP/1.1 200 OK
 < Date: Fri, 17 Nov 2023 05:54:36 GMT
 < Content-Length: 29
-< Content-Type: text/plain; charset=utf-8
+< Content-Type: application/json; charset=utf-8
 <
 {"message":"ping succeeded"}
 ```
@@ -260,7 +260,7 @@ curl -v "http://localhost/_/yosoy/ping?h=127.0.0.1&p=12345"
 < HTTP/1.1 500 Internal Server Error
 < Date: Fri, 17 Nov 2023 05:53:48 GMT
 < Content-Length: 66
-< Content-Type: text/plain; charset=utf-8
+< Content-Type: application/json; charset=utf-8
 <
 {"error":"dial tcp 127.0.0.1:12345: connect: connection refused"}
 ```
