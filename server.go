@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -100,11 +101,22 @@ func handler(w http.ResponseWriter, req *http.Request) {
 }
 
 func ping(w http.ResponseWriter, req *http.Request) {
-	// get h, p, n, t parameters from query string
-	hostname := req.URL.Query().Get("h")
-	port := req.URL.Query().Get("p")
-	network := req.URL.Query().Get("n")
-	timeoutString := req.URL.Query().Get("t")
+	handlePing(w, req, defaultPingDialer)
+}
+
+func handlePing(w http.ResponseWriter, req *http.Request, dialer *pingDialer) {
+	// Check if ping endpoint is enabled
+	if !isPingEnabled() {
+		writeJSON(w, http.StatusForbidden, &errorResponse{"ping endpoint is disabled"})
+		return
+	}
+
+	// get and validate h, p, n, t parameters before checking allow-list
+	query := req.URL.Query()
+	hostname := normalizePingHost(query.Get("h"))
+	port := query.Get("p")
+	network := query.Get("n")
+	timeoutString := query.Get("t")
 	var timeout int64 = PING_DEFAULT_TIMEOUT
 
 	// return HTTP BadRequest when hostname is empty
@@ -117,10 +129,10 @@ func ping(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, http.StatusBadRequest, &errorResponse{"port is empty"})
 		return
 	}
-	// check if timeoutString is a valid int64, return HTTP BadRequest when invalid, otherwise set timeout value
+	// check if timeoutString is a valid positive int64, return HTTP BadRequest when invalid
 	if timeoutString != "" {
 		timeoutInt, err := strconv.ParseInt(timeoutString, 10, 64)
-		if err != nil {
+		if err != nil || timeoutInt <= 0 {
 			writeJSON(w, http.StatusBadRequest, &errorResponse{"timeout is invalid"})
 			return
 		}
@@ -132,28 +144,35 @@ func ping(w http.ResponseWriter, req *http.Request) {
 		network = PING_DEFAULT_NETWORK
 	}
 
-	// ping the hostname and port
-	err := pingHost(hostname, port, network, timeout)
+	ctx, cancel := context.WithTimeout(req.Context(), time.Duration(timeout)*time.Second)
+	defer cancel()
+
+	// Enforce allow-list if configured (resolving CIDR targets once and dialing pinned IPs)
+	allow := parsePingAllowList(os.Getenv("YOSOY_PING_ALLOW"))
+	if allow.configured && !allow.hostAllowed(hostname) {
+		addrs, forbidden := dialer.resolveAllowedAddrs(ctx, hostname, network, allow)
+		if forbidden || len(addrs) == 0 {
+			writeJSON(w, http.StatusForbidden, &errorResponse{"target not in allow-list"})
+			return
+		}
+		if err := dialer.dialPinned(ctx, addrs, network, port); err != nil {
+			writeJSON(w, http.StatusInternalServerError, &errorResponse{err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, &successResponse{"ping succeeded"})
+		return
+	}
+
+	// ping the hostname and port via dialer.dialContext so req.Context() cancellation is honored
+	conn, err := dialer.dialContext(ctx, network, net.JoinHostPort(hostname, port))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, &errorResponse{err.Error()})
 		return
 	}
+	conn.Close()
+
 	// return HTTP OK
 	writeJSON(w, http.StatusOK, &successResponse{"ping succeeded"})
-}
-
-func pingHost(hostname, port, network string, timeout int64) error {
-	// create timeoutDuration variable of Duration type using timeout as the value in seconds
-	timeoutDuration := time.Duration(timeout) * time.Second
-
-	// open a socket to hostname and port
-	conn, err := net.DialTimeout(network, hostname+":"+port, timeoutDuration)
-	if err != nil {
-		return err
-	}
-	// close the socket
-	conn.Close()
-	return nil
 }
 
 func remoteAddrWithoutPort(req *http.Request) string {

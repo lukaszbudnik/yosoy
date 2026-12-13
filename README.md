@@ -102,7 +102,7 @@ yosoy exposes a dedicated `/_/yosoy/ping` endpoint. It checks whether the yosoy 
 * `n` - optional - network. All valid Go networks are supported (including `tcp`, `tcp4`, `tcp6`, `udp`, etc.). Defaults to `tcp`. An unknown network returns an error.
 * `t` - optional - timeout in seconds. Defaults to `10`. An invalid integer returns an error.
 
-It returns HTTP `200` when the connection succeeds, `400` for invalid parameters, and `500` with the underlying error (DNS failure, connection refused, timeout, ...) otherwise.
+It returns HTTP `200` when the connection succeeds, `400` for invalid parameters, `403` when disabled or blocked by `YOSOY_PING_ALLOW`, and `500` with the underlying error (DNS failure, connection refused, timeout, ...) otherwise.
 
 > [!NOTE]
 > UDP is connectionless, so `n=udp` succeeds as soon as the address resolves. It does not prove the remote port is reachable.
@@ -113,10 +113,13 @@ Check [Sample ping/reachability analyzer responses](#sample-pingreachability-ana
 
 | Environment variable | Default | Description |
 |----------------------|---------|-------------|
+| `YOSOY_PING_ENABLED` | *(unset, treated as `true`)* | Set to `false`, `0`, `no`, or `off` (case-insensitive) to disable the `/_/yosoy/ping` endpoint (returns HTTP `403`). |
+| `YOSOY_PING_ALLOW` | *(unset, all targets allowed)* | Comma-separated list of allowed ping targets: exact hostnames, `*` wildcard, or IPv4/IPv6 CIDR notation (e.g., `api.internal,10.0.0.0/8,127.0.0.0/8`). For CIDR rules, DNS is resolved once, every resolved IP must match an allowed CIDR (fail-closed), and the verified IP is dialed directly to prevent DNS rebinding. |
 | `YOSOY_SHOW_ENVS` | *(unset)* | When `true`, `yes`, `on` or `1`, include all environment variables in the response. |
 | `YOSOY_SHOW_FILES` | *(unset)* | Comma-separated list of files whose contents are included in the response (e.g. Downward API volumes, ConfigMaps). Unreadable files are logged and skipped. |
 
 yosoy listens on port `80`. A configurable port and non-root image are planned (see [ROADMAP.md](ROADMAP.md)).
+
 
 ## HTTP protocol support
 
@@ -130,7 +133,7 @@ yosoy is a troubleshooting tool. It deliberately reveals information that a prod
 
 - **Environment variables:** with `YOSOY_SHOW_ENVS` enabled, any secret injected as an env variable (e.g. from a Kubernetes `Secret`) is returned to every caller.
 - **Headers:** all request headers are echoed back verbatim, including `Authorization` and `Cookie`.
-- **Reachability analyzer:** anyone who can reach yosoy can use `/_/yosoy/ping` to probe hosts and ports reachable from the pod.
+- **Reachability analyzer:** anyone who can reach yosoy can use `/_/yosoy/ping` to probe hosts and ports reachable from the pod. Use `YOSOY_PING_ENABLED=false` to disable it, or `YOSOY_PING_ALLOW` to restrict targets.
 - **CORS:** responses can be read by any website that can reach yosoy from a browser.
 
 Run it in development and test environments, or briefly in production for troubleshooting. Don't expose it publicly, and remove it when you're done.
