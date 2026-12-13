@@ -95,17 +95,41 @@ Check [Sample JSON response](#sample-json-response) for an example.
 
 ### ping/reachability analyzer
 
-yosoy exposes a dedicated `/_/yosoy/ping` endpoint. It checks whether the yosoy instance can open a connection to a given endpoint, and accepts 4 query parameters:
+yosoy exposes a dedicated `/_/yosoy/ping` endpoint. It checks whether the yosoy instance can open a connection to a given endpoint, and accepts the following query parameters:
 
-* `h` - required - hostname of the endpoint
+* `h` - required - hostname or IP address of the endpoint (IPv6 literals work with or without brackets, including zoned literals such as `h=fe80::1%eth0` or `h=[fe80::1%eth0]`)
 * `p` - required - port of the endpoint
-* `n` - optional - network. All valid Go networks are supported (including `tcp`, `tcp4`, `tcp6`, `udp`, etc.). Defaults to `tcp`. An unknown network returns an error.
-* `t` - optional - timeout in seconds. Defaults to `10`. An invalid integer returns an error.
+* `n` - optional - network. All valid Go networks are supported in legacy mode; detailed mode supports `tcp`, `tcp4`, `tcp6`, `udp`, `udp4`, and `udp6`. Defaults to `tcp`.
+* `t` - optional - timeout in seconds (`1`–`60`). Defaults to `10`.
+* `detail` - optional - set to `true` (`1`, `yes`, `on`) for structured stage-by-stage output covering DNS resolution (resolved IPs, CNAME, `/etc/resolv.conf` nameservers/search/`ndots`), TCP/UDP connect attempts (up to 8 resolved IPs with local/remote addresses and durations), error classification, and Kubernetes troubleshooting hints. Omitting `detail` (or `detail=false`) preserves the legacy response format verbatim.
+* `tls` - optional - set to `true` (`1`, `yes`, `on`) to perform a TLS handshake and certificate verification after TCP connect (TCP networks only; automatically enables `detail=true`). Reports negotiated TLS version, cipher suite, ALPN protocol, verification status, and the full peer certificate chain (subject, issuer, SANs, validity dates) even when verification fails.
+* `sni` - optional - overrides the TLS SNI / hostname verification target when `tls=true` (defaults to `h`). Useful when probing a Pod or Service IP directly to inspect Ingress/mesh virtual-host certificates.
+* `http` - optional - relative request path starting with a single `/` (e.g., `http=/healthz?verbose=1`) to issue an HTTP (or HTTPS when `tls=true`) `GET` over the already-dialed/verified connection (TCP networks only; automatically enables `detail=true`). Reports protocol (`HTTP/1.1` / `HTTP/2.0`), status code, sanitized headers (capped at 32 headers / 512 bytes per value; sensitive headers such as `Set-Cookie`, `Authorization`, and `WWW-Authenticate` omitted), TTFB, and total duration. Redirects are never followed and response bodies are never returned.
 
-It returns HTTP `200` when the connection succeeds, `400` for invalid parameters, `403` when disabled or blocked by `YOSOY_PING_ALLOW`, and `500` with the underlying error (DNS failure, connection refused, timeout, ...) otherwise.
+It returns HTTP `200` when the check succeeds, `400` for invalid parameters, `403` when disabled or blocked by `YOSOY_PING_ALLOW`, and `500` when reachability, TLS verification, or HTTP transport fails. When `YOSOY_PING_ALLOW` uses CIDR rules, DNS is resolved once, all resolved IPs must fall inside an allowed CIDR (fail-closed), and only verified IPs are dialed (preventing DNS rebinding).
+
+#### Error classifications (`detail=true` / `tls=true` / `http=<path>`)
+
+| Stage | `result` | What it usually means in Kubernetes |
+|-------|----------|-------------------------------------|
+| `dns` | `dns_not_found` | Typo, wrong namespace (`svc` vs `svc.ns.svc.cluster.local`), or headless Service with no endpoints |
+| `dns` | `dns_timeout` | CoreDNS unreachable (often a `NetworkPolicy` blocking egress to port 53) or overloaded |
+| `dns` | `dns_error` | SERVFAIL or broken upstream DNS forwarder |
+| `connect` | `refused` | Host is reachable, nothing listening on the port (wrong `targetPort` or Service with no ready endpoints) |
+| `connect` | `timeout` | Packets silently dropped (`NetworkPolicy`, cloud security group/NACL/firewall, black-hole route, or host down) |
+| `connect` | `unreachable` | No route, address-family mismatch, or firewall/CNI actively rejecting with ICMP |
+| `connect` | `reset` | Middlebox, proxy, load balancer, or service mesh closed the connection |
+| `connect` | `permission_denied` | Local egress iptables rule, seccomp profile, or host firewall |
+| `connect` | `invalid_network` | Unsupported `n` parameter |
+| `tls` | `tls_timeout` | Handshake stalled after TCP connect (possible MTU/path-MTU black hole or L7 firewall) |
+| `tls` | `tls_handshake_error` | Plaintext target, required mTLS client cert, rejected SNI, or TLS version mismatch |
+| `tls` | `tls_verify_error` | Expired cert, untrusted CA / self-signed cert, or hostname/SAN mismatch (`certificates` still returned) |
+| `http` | `http_timeout` | HTTP request timed out waiting for response headers (slow backend or dropped L7 proxy response) |
+| `http` | `http_error` | Target closed connection early, does not speak HTTP, or returned malformed headers |
 
 > [!NOTE]
-> UDP is connectionless, so `n=udp` succeeds as soon as the address resolves. It does not prove the remote port is reachable.
+> - **NetworkPolicy vs. cloud security group:** from inside a pod, both silently drop packets and appear as `timeout`. Compare a same-namespace pod-to-pod probe against a pod-to-external/node probe to narrow down which layer is dropping traffic.
+> - **UDP:** UDP is connectionless, so `n=udp` succeeds as soon as the address resolves and local routing allows it. It does not prove the remote port is listening.
 
 Check [Sample ping/reachability analyzer responses](#sample-pingreachability-analyzer-responses) for examples.
 
@@ -133,7 +157,7 @@ yosoy is a troubleshooting tool. It deliberately reveals information that a prod
 
 - **Environment variables:** with `YOSOY_SHOW_ENVS` enabled, any secret injected as an env variable (e.g. from a Kubernetes `Secret`) is returned to every caller.
 - **Headers:** all request headers are echoed back verbatim, including `Authorization` and `Cookie`.
-- **Reachability analyzer:** anyone who can reach yosoy can use `/_/yosoy/ping` to probe hosts and ports reachable from the pod. Use `YOSOY_PING_ENABLED=false` to disable it, or `YOSOY_PING_ALLOW` to restrict targets.
+- **Reachability analyzer:** anyone who can reach yosoy can use `/_/yosoy/ping` to probe hosts and ports reachable from the pod. When `http=<path>` is used, redirects are disabled, response bodies are never returned, and sensitive headers (`Set-Cookie`, `Authorization`, `WWW-Authenticate`) are omitted. Still, use `YOSOY_PING_ENABLED=false` to disable it, or `YOSOY_PING_ALLOW` to restrict targets.
 - **CORS:** responses can be read by any website that can reach yosoy from a browser.
 
 Run it in development and test environments, or briefly in production for troubleshooting. Don't expose it publicly, and remove it when you're done.
@@ -268,6 +292,110 @@ curl -v "http://localhost/_/yosoy/ping?h=127.0.0.1&p=12345"
 {"error":"dial tcp 127.0.0.1:12345: connect: connection refused"}
 ```
 
+For structured stage-by-stage diagnostics (DNS + connect + error classification), pass `detail=true`:
+
+```bash
+curl -s "http://localhost/_/yosoy/ping?h=127.0.0.1&p=12345&detail=true" | jq
+```
+
+```json
+{
+  "target": {"host": "127.0.0.1", "port": "12345", "network": "tcp"},
+  "ok": false,
+  "stage": "connect",
+  "result": "refused",
+  "hint": "Connection refused: target host is reachable, but nothing is listening on this port (check targetPort or whether the Service has ready endpoints)",
+  "error": "dial tcp 127.0.0.1:12345: connect: connection refused",
+  "durationMs": 1,
+  "dns": {"skipped": true, "durationMs": 0, "addresses": ["127.0.0.1"], "result": "ok"},
+  "connect": [
+    {
+      "address": "127.0.0.1:12345",
+      "durationMs": 1,
+      "result": "refused",
+      "error": "dial tcp 127.0.0.1:12345: connect: connection refused"
+    }
+  ]
+}
+```
+
+To also inspect TLS negotiation and peer certificates (for example, checking whether an Ingress or service mesh is presenting the expected certificate and SANs for a given SNI):
+
+```bash
+curl -s "http://localhost/_/yosoy/ping?h=google.com&p=443&tls=true" | jq
+```
+
+```json
+{
+  "target": {"host": "google.com", "port": "443", "network": "tcp", "tls": true, "sni": "google.com"},
+  "ok": true,
+  "stage": "tls",
+  "result": "ok",
+  "durationMs": 62,
+  "dns": {
+    "durationMs": 5,
+    "addresses": ["142.250.185.78"],
+    "resolver": {"nameservers": ["10.96.0.10"], "search": ["default.svc.cluster.local"], "ndots": 5},
+    "result": "ok"
+  },
+  "connect": [
+    {"address": "142.250.185.78:443", "localAddr": "10.244.0.12:41902", "remoteAddr": "142.250.185.78:443", "durationMs": 18, "result": "ok"}
+  ],
+  "tls": {
+    "serverName": "google.com",
+    "durationMs": 39,
+    "version": "TLS 1.3",
+    "cipherSuite": "TLS_AES_128_GCM_SHA256",
+    "negotiatedProtocol": "h2",
+    "verified": true,
+    "certificates": [
+      {
+        "subject": "CN=*.google.com",
+        "issuer": "CN=WR2,O=Google Trust Services,C=US",
+        "dnsNames": ["*.google.com", "google.com"],
+        "notBefore": "2026-10-12T08:00:00Z",
+        "notAfter": "2027-01-04T08:00:00Z",
+        "expired": false,
+        "daysUntilExpiry": 30
+      }
+    ],
+    "result": "ok"
+  }
+}
+```
+
+To also send an HTTP(S) `GET` request over the established connection (useful when debugging service mesh `503`s or ingress routing):
+
+```bash
+curl -s "http://localhost/_/yosoy/ping?h=127.0.0.1&p=8080&http=/healthz" | jq
+```
+
+```json
+{
+  "target": {"host": "127.0.0.1", "port": "8080", "network": "tcp", "http": "/healthz"},
+  "ok": true,
+  "stage": "http",
+  "result": "ok",
+  "durationMs": 4,
+  "dns": {"skipped": true, "durationMs": 0, "addresses": ["127.0.0.1"], "result": "ok"},
+  "connect": [
+    {"address": "127.0.0.1:8080", "localAddr": "127.0.0.1:54321", "remoteAddr": "127.0.0.1:8080", "durationMs": 1, "result": "ok"}
+  ],
+  "http": {
+    "method": "GET",
+    "url": "http://127.0.0.1:8080/healthz",
+    "host": "127.0.0.1:8080",
+    "proto": "HTTP/1.1",
+    "statusCode": 200,
+    "status": "200 OK",
+    "headers": {"Content-Type": ["application/json; charset=utf-8"]},
+    "durationMs": 3,
+    "ttfbMs": 2,
+    "result": "ok"
+  }
+}
+```
+
 ## Building and testing locally
 
 Run tests and start yosoy directly on port 80:
@@ -276,7 +404,7 @@ Run tests and start yosoy directly on port 80:
 go vet ./...
 go test -race -coverprofile cover.out ./...
 go tool cover -html=cover.out
-go run server.go
+go run .
 ```
 
 Build a local Docker image and run it on port 8080:
