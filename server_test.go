@@ -13,6 +13,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// assertJSONContentType verifies the recorded response carries the JSON Content-Type header
+func assertJSONContentType(t *testing.T, rr *httptest.ResponseRecorder) {
+	t.Helper()
+	res := rr.Result()
+	defer res.Body.Close()
+	assert.Equal(t, jsonContentType, res.Header.Get("Content-Type"))
+}
+
 func TestHandler(t *testing.T) {
 	// Reset counter to ensure test isolation
 	counter.Store(0)
@@ -54,6 +62,9 @@ func TestHandler(t *testing.T) {
 
 	// test cors
 	assert.Contains(t, result.Header["Access-Control-Allow-Origin"], "*")
+
+	// test content-type
+	assertJSONContentType(t, rr)
 }
 
 // write test for request /_/yosoy/ping without any query parameters, the request should return bad request 400 error and return JSON error about missing hostname parameter
@@ -82,6 +93,9 @@ func TestHandlerPingNoParameters(t *testing.T) {
 
 	// test response
 	assert.Equal(t, "hostname is empty", response.Error)
+
+	// test content-type
+	assertJSONContentType(t, rr)
 }
 
 // write test for request /_/yosoy/ping with h parameter, the request should return bad request 400 error and return JSON error about port is empty
@@ -110,6 +124,7 @@ func TestHandlerPingWithHostname(t *testing.T) {
 
 	// test response
 	assert.Equal(t, "port is empty", response.Error)
+	assertJSONContentType(t, rr)
 }
 
 // write test for request /_/yosoy/ping with h=127.0.0.1 parameter and p=8123 parameter, the request should return bad request 400 error and return JSON error about tcp connection issue
@@ -138,6 +153,7 @@ func TestHandlerPingWithHostnameAndPort(t *testing.T) {
 
 	// test response
 	assert.Equal(t, "dial tcp 127.0.0.1:8123: connect: connection refused", response.Error)
+	assertJSONContentType(t, rr)
 }
 
 // write test for request /_/yosoy/ping with h=127.0.0.1 parameter and p=8123 parameter, the request should return 200 ok and return JSON with message ping succeeded
@@ -174,6 +190,9 @@ func TestHandlerPingWithHostnameAndPortSuccess(t *testing.T) {
 
 	// test response
 	assert.Equal(t, "ping succeeded", response.Message)
+
+	// test content-type
+	assertJSONContentType(t, rr)
 }
 
 // write test for request /_/yosoy/ping?h=127.0.0.1&p=8123&n=qwq, the request should return 500 internal server error and return JSON with error "dial qwq: unknown network qwq"
@@ -208,6 +227,7 @@ func TestHandlerPingWithHostnameAndPortAndNetwork(t *testing.T) {
 	json.Unmarshal(buf.Bytes(), &response)
 	// test response
 	assert.Equal(t, "dial qwq: unknown network qwq", response.Error)
+	assertJSONContentType(t, rr)
 }
 
 // write test for preflight HTTP Options request, verify that all headers are set
@@ -272,6 +292,7 @@ func TestHandlerPingWithHostnameAndPortAndNetworkAndTimeout(t *testing.T) {
 	json.Unmarshal(buf.Bytes(), &response)
 	// test response
 	assert.Equal(t, "ping succeeded", response.Message)
+	assertJSONContentType(t, rr)
 }
 
 // write test for request /_/yosoy/ping?h=127.0.0.1&p=8123&n=tcp&t=invalid, the request should return 400 bad request and return JSON with error "timeout is invalid"
@@ -306,6 +327,7 @@ func TestHandlerPingWithHostnameAndPortAndNetworkAndTimeoutInvalid(t *testing.T)
 	json.Unmarshal(buf.Bytes(), &response)
 	// test response
 	assert.Equal(t, "timeout is invalid", response.Error)
+	assertJSONContentType(t, rr)
 }
 
 // TestHandlerConcurrentRequests issues N parallel requests and verifies no race and final counter == N
