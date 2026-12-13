@@ -137,7 +137,7 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ (YYYY-MM-DD) done · ⏸️ p
 
 ## Phase 2 — Troubleshooting features (the reason to keep the project)
 
-### 2.1 Richer reachability analyzer ⬜
+### 2.1 Richer reachability analyzer ✅ (2026-12-13)
 
 **Problem:** `/_/yosoy/ping` returns only "succeeded" or a raw Go error string. When debugging k8s networking you usually want to know *which stage* failed and how long it took.
 
@@ -149,8 +149,9 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ (YYYY-MM-DD) done · ⏸️ p
 - Error classification: `dns_error`, `timeout` (likely NetworkPolicy/firewall drop), `refused` (reachable host, nothing listening), `tls_error`.
 
 **Acceptance criteria:**
-- [ ] Existing `h/p/n/t` behaviour and response format unchanged unless new params/`Accept` used.
-- [ ] Each error class covered by tests.
+- [x] Existing `h/p/n/t` behaviour and response format unchanged unless new params (`detail=true`, `tls=true`, `http=<path>`) used.
+- [x] Each error class covered by tests.
+- [x] Optional `http=<path>` stage returns status, headers, and timing (with allow-list and timeout controls).
 
 ### 2.2 Controllable responses for infra testing ⬜
 
