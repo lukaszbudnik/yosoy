@@ -164,14 +164,44 @@ Run it in development and test environments, or briefly in production for troubl
 
 ## Docker image
 
-The Docker image is available on Docker Hub and ghcr.io:
+Multi-arch images (`linux/amd64` and `linux/arm64`) are published to Docker Hub and GitHub Container Registry:
 
 ```sh
 docker pull lukasz/yosoy
 docker pull ghcr.io/lukaszbudnik/yosoy
 ```
 
-Tags: `latest` and semver tags (`3`, `3.1`, `3.1.0`) are published on releases. `edge` is built from every commit to `main`.
+Tags and releases:
+
+- `edge` is built and pushed from every commit to `main` with multi-arch manifests, SPDX SBOM, and SLSA provenance (`mode=max`).
+- Pushing a `v*` semver tag (for example `v3.2.0`) publishes `latest` and semver tags (`3`, `3.2`, `3.2.0`), signs image digests keylessly with Cosign, and automatically creates a GitHub Release with generated release notes. Pre-release tags containing `-` (such as `v3.2.0-rc.1`) are published as GitHub pre-releases without updating `latest`.
+
+### Verifying manifests, SBOM, provenance, and signatures
+
+Inspect the multi-arch image index, SPDX SBOM, and SLSA build provenance:
+
+```sh
+docker buildx imagetools inspect lukasz/yosoy:latest
+docker buildx imagetools inspect ghcr.io/lukaszbudnik/yosoy:latest
+docker buildx imagetools inspect --format '{{json .SBOM}}' ghcr.io/lukaszbudnik/yosoy:latest
+docker buildx imagetools inspect --format '{{json .Provenance}}' ghcr.io/lukaszbudnik/yosoy:latest
+```
+
+Verify keyless Cosign signatures (Cosign v3+, GitHub Actions OIDC) on a released version tag:
+
+```sh
+DIGEST=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' ghcr.io/lukaszbudnik/yosoy:3.2.0)
+
+cosign verify \
+  --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp='^https://github\.com/lukaszbudnik/yosoy/\.github/workflows/docker-publish\.yml@refs/tags/v' \
+  "ghcr.io/lukaszbudnik/yosoy@${DIGEST}"
+
+cosign verify \
+  --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp='^https://github\.com/lukaszbudnik/yosoy/\.github/workflows/docker-publish\.yml@refs/tags/v' \
+  "lukasz/yosoy@${DIGEST}"
+```
 
 ## Kubernetes example
 

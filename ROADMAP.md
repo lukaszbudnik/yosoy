@@ -78,7 +78,7 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ (YYYY-MM-DD) done · ⏸️ p
 - [ ] `SIGTERM` drains in-flight requests (test).
 - [ ] Default behaviour unchanged for existing users.
 
-### 1.4 Multi-arch images & supply chain ⬜
+### 1.4 Multi-arch images & supply chain 🟨
 
 **Problem:** `docker-publish.yml` builds only `linux/amd64`; arm64 (Apple Silicon kind/minikube, Graviton, Ampere) users get emulation or nothing. Images are unsigned, no SBOM. No GitHub releases or changelog generation.
 

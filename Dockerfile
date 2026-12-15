@@ -1,17 +1,20 @@
-FROM golang:1.27-alpine as builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
 
 LABEL maintainer="Łukasz Budnik lukasz.budnik@gmail.com"
 
-# install prerequisites
-RUN apk update && apk add git
+ARG TARGETOS=linux
+ARG TARGETARCH
 
 # build yosoy
-ADD . /go/yosoy
-RUN cd /go/yosoy && go build
+WORKDIR /go/yosoy
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -buildvcs=false -o /go/yosoy/yosoy .
 
 FROM alpine:3.24
-RUN apk add --no-cache ca-certificates
-COPY --from=builder /go/yosoy/yosoy /bin
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder /go/yosoy/yosoy /bin/yosoy
 
 # register entrypoint
 ENTRYPOINT ["yosoy"]
