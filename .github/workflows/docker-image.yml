@@ -6,26 +6,121 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   docker-build:
     name: Docker Image Build
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
-      - name: Build the Docker image
-        run: docker build . --file Dockerfile --tag yosoy-local:latest
-      - name: Run simple integration test
+      - name: Check out the repo
+        uses: actions/checkout@v7
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build multi-arch Docker image with SBOM and provenance
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          provenance: mode=max
+          sbom: true
+          outputs: type=oci,dest=/tmp/yosoy-oci.tar
+
+      - name: Verify multi-arch OCI index, SBOM, and provenance
         run: |
-          docker run -p 3333:80 yosoy-local:latest > yosoy.log &
-          sleep 5
-          RESULT=$(curl -s -X DELETE -H 'x-api-key: abc123' 'http://0.0.0.0:3333/sample/path?with=params')
-          echo "$RESULT"
-          if [[ $RESULT =~ '"method":"DELETE"' ]]
-          then
-            echo 'Test successful'
-            exit 0
-          else
-            echo 'Test failure'
-            exit 1
-          fi
+          set -euo pipefail
+          WORK_DIR=$(mktemp -d)
+          trap 'rm -rf "${WORK_DIR}" /tmp/yosoy-oci.tar' EXIT
+          tar -xf /tmp/yosoy-oci.tar -C "${WORK_DIR}"
+
+          INDEX_DIGEST=$(jq -er '.manifests[0].digest | sub("^sha256:"; "")' "${WORK_DIR}/index.json")
+          INDEX_FILE="${WORK_DIR}/blobs/sha256/${INDEX_DIGEST}"
+
+          # Verify both linux/amd64 and linux/arm64 manifests exist
+          jq -e '
+            any(.manifests[]; .platform.os == "linux" and .platform.architecture == "amd64") and
+            any(.manifests[]; .platform.os == "linux" and .platform.architecture == "arm64")
+          ' "${INDEX_FILE}" >/dev/null
+
+          # Verify attestation manifests contain both SPDX SBOM and SLSA provenance for each platform
+          ATT_DIGESTS=$(jq -er '.manifests[] | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest") | .digest | sub("^sha256:"; "")' "${INDEX_FILE}")
+          ATT_COUNT=0
+          while IFS= read -r dig; do
+            test -n "${dig}"
+            ATT_FILE="${WORK_DIR}/blobs/sha256/${dig}"
+            jq -e 'any(.layers[]; .annotations["in-toto.io/predicate-type"] == "https://spdx.dev/Document")' "${ATT_FILE}" >/dev/null
+            jq -e 'any(.layers[]; (.annotations["in-toto.io/predicate-type"] // "") | startswith("https://slsa.dev/provenance/"))' "${ATT_FILE}" >/dev/null
+            ATT_COUNT=$((ATT_COUNT + 1))
+          done <<< "${ATT_DIGESTS}"
+          test "${ATT_COUNT}" -ge 2
+          echo "Verified OCI index (linux/amd64 + linux/arm64) and ${ATT_COUNT} attestation manifests (SPDX SBOM + SLSA provenance)"
+
+      - name: Build local linux/amd64 image for smoke test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          provenance: false
+          sbom: false
+          tags: yosoy-local:amd64
+
+      - name: Build local linux/arm64 image for smoke test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          provenance: false
+          sbom: false
+          tags: yosoy-local:arm64
+
+      - name: Run multi-arch smoke tests (amd64 and arm64)
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            echo "=== Smoke testing linux/${arch} ==="
+            container="yosoy-smoke-${arch}"
+            docker run -d --rm --name "${container}" --platform "linux/${arch}" -p 3333:80 "yosoy-local:${arch}"
+            trap 'docker stop "${container}" >/dev/null 2>&1 || true' EXIT
+
+            ready=0
+            for _ in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:3333/ >/dev/null 2>&1; then
+                ready=1
+                break
+              fi
+              sleep 0.5
+            done
+            if [ "${ready}" -ne 1 ]; then
+              docker logs "${container}" || true
+              echo "Container linux/${arch} did not become ready in time"
+              exit 1
+            fi
+
+            RESULT=$(curl -fsS -X DELETE -H 'x-api-key: abc123' 'http://127.0.0.1:3333/sample/path?with=params')
+            echo "${RESULT}"
+            grep -q '"method":"DELETE"' <<< "${RESULT}"
+
+            PING=$(curl -fsS 'http://127.0.0.1:3333/_/yosoy/ping?h=127.0.0.1&p=80')
+            echo "${PING}"
+            grep -q '"ping succeeded"' <<< "${PING}"
+
+            docker exec "${container}" test -s /etc/ssl/certs/ca-certificates.crt
+
+            docker stop "${container}"
+            trap - EXIT
+          done
+          echo "All multi-arch smoke tests passed"

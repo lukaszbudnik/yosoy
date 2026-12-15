@@ -78,7 +78,7 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ (YYYY-MM-DD) done · ⏸️ p
 - [ ] `SIGTERM` drains in-flight requests (test).
 - [ ] Default behaviour unchanged for existing users.
 
-### 1.4 Multi-arch images & supply chain ⬜
+### 1.4 Multi-arch images & supply chain ✅ (2026-12-15)
 
 **Problem:** `docker-publish.yml` builds only `linux/amd64`; arm64 (Apple Silicon kind/minikube, Graviton, Ampere) users get emulation or nothing. Images are unsigned, no SBOM. No GitHub releases or changelog generation.
 
@@ -90,9 +90,9 @@ Status legend: ⬜ todo · 🟨 in progress · ✅ (YYYY-MM-DD) done · ⏸️ p
 - Automated GitHub releases with changelog generation on new tags.
 
 **Acceptance criteria:**
-- [ ] `docker manifest inspect` lists amd64 + arm64.
-- [ ] `cosign verify` succeeds for released tags.
-- [ ] GitHub releases auto-created with changelog on new tags.
+- [x] `docker manifest inspect` lists amd64 + arm64.
+- [x] `cosign verify` succeeds for released tags.
+- [x] GitHub releases auto-created with changelog on new tags.
 
 ### 1.5 CI & Dependabot maintenance load ✅ (2026-11-28)
 
